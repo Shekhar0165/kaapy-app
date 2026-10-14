@@ -4,6 +4,7 @@ export {
 	logout,
 	refreshTokens,
 	register,
+	resendVerification,
 	resetPassword,
 	restoreSession,
 	verifyGmail,

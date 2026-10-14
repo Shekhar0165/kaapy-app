@@ -1,28 +1,37 @@
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
-import type { PressableProps } from 'react-native';
+import type { PressableProps, StyleProp, ViewStyle } from 'react-native';
 
-import { fonts, palette, radius } from '../theme/theme';
+import { fonts, palette, radius, sizes } from '../theme/theme';
 import { useScale } from '../theme/useScale';
 
-type Props = PressableProps & {
+type Props = Omit<PressableProps, 'style'> & {
   label: string;
+  /** Background colour; defaults to the accent. Use teal for "You got" actions. */
+  color?: string;
+  icon?: ReactNode;
+  style?: StyleProp<ViewStyle>;
 };
 
-export function PrimaryButton({ label, style, ...props }: Props) {
+export function PrimaryButton({ label, color = palette.accent, icon, style, disabled, ...props }: Props) {
   const { s } = useScale();
 
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled: Boolean(disabled) }}
+      disabled={disabled}
       {...props}
       style={({ pressed }) => [
         styles.button,
-        { borderRadius: radius.md, paddingVertical: s(16) },
+        { backgroundColor: color, gap: s(8), minHeight: s(sizes.buttonHeight), paddingHorizontal: s(16), paddingVertical: s(8) },
         pressed && styles.pressed,
-        typeof style === 'function' ? style({ pressed }) : style,
+        disabled && styles.disabled,
+        style,
       ]}
     >
-      <Text style={[styles.text, { fontSize: s(16) }]}>{label}</Text>
+      {icon}
+      <Text style={[styles.text, fonts.bold, { fontSize: s.font(17), lineHeight: s.line(22) }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -30,13 +39,19 @@ export function PrimaryButton({ label, style, ...props }: Props) {
 const styles = StyleSheet.create({
   button: {
     alignItems: 'center',
-    backgroundColor: palette.primaryBg,
+    borderRadius: radius.button,
+    flexDirection: 'row',
+    justifyContent: 'center',
   },
   text: {
-    color: palette.primaryText,
-    fontFamily: fonts.semiBold,
+    color: palette.onAccent,
+    flexShrink: 1,
+    textAlign: 'center',
   },
   pressed: {
     opacity: 0.85,
+  },
+  disabled: {
+    opacity: 0.6,
   },
 });

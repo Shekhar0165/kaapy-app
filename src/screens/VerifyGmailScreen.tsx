@@ -1,233 +1,285 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Trans, useTranslation } from 'react-i18next';
 
-import { verifyGmail } from '../api';
-import type { RootStackParamList } from '../navigation';
+import { resendVerification } from '../api';
+import { parseApiError } from '../api/errors';
+import { useAuth } from '../auth';
+import { FooterLink, FormScreen } from '../components/FormScreen';
+import { FormMessage } from '../components/FormMessage';
 import { OtpInput } from '../components/OtpInput';
 import { PrimaryButton } from '../components/PrimaryButton';
-import { fonts, palette, radius, spacing } from '../theme/theme';
-import { useScale } from '../theme/useScale';
+import type { RootStackParamList } from '../navigation';
+import { fonts, palette } from '../theme/theme';
+import { useScale, type Scale } from '../theme/useScale';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'VerifyGmail'>;
 
-const STITCH_COUNT = 3;
+const CODE_LENGTH = 6;
+const RESEND_COOLDOWN_SECONDS = 60;
 
+/** A translation key (not text) so the message follows a language change. */
+type Message = {
+  key: string;
+  params?: Record<string, unknown>;
+  tone: 'error' | 'info';
+  showLogin?: boolean;
+};
+
+/** What to say for a failed verify call. */
+function verifyErrorMessage(error: unknown): Message {
+  const { status, code } = parseApiError(error);
+  if (status === null) return { key: 'errors.network', tone: 'error' };
+  if (code === 'already_verified')
+    return {
+      key: 'errors.codes.already_verified',
+      showLogin: true,
+      tone: 'info',
+    };
+  if (
+    code === 'invalid_code' ||
+    code === 'code_expired' ||
+    code === 'too_many_attempts' ||
+    code === 'too_many_requests'
+  ) {
+    return { key: `errors.codes.${code}`, tone: 'error' };
+  }
+  return { key: 'verify.failed', tone: 'error' };
+}
+
+/**
+ * Step 2 of sign-up: the owner types the 6-digit code from their email. The code
+ * only ever comes from what the owner types (or the phone's own autofill); a code
+ * returned by a dev server is never used. On success the app is logged in and
+ * moves on to the shop address step.
+ */
 export function VerifyGmailScreen({ navigation, route }: Props) {
   const { s } = useScale();
   const styles = createStyles(s);
+  const { t } = useTranslation();
+  const {
+    gmail,
+    resendInSeconds = RESEND_COOLDOWN_SECONDS,
+    fromLogin,
+  } = route.params;
+  const { verifySignup } = useAuth();
   const [code, setCode] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [message, setMessage] = useState<Message | null>(
+    fromLogin ? { key: 'login.notVerified', tone: 'info' } : null,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(resendInSeconds);
+  const busy = useRef(false);
+
+  useEffect(() => {
+    if (secondsLeft <= 0) return undefined;
+    const timer = setTimeout(() => setSecondsLeft(value => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [secondsLeft]);
 
   async function handleVerification() {
-    setErrorMessage('');
-    setIsSubmitting(true);
+    if (busy.current) return;
+    if (code.length !== CODE_LENGTH) {
+      setMessage({ key: 'verify.enterCode', tone: 'error' });
+      return;
+    }
 
+    busy.current = true;
+    setMessage(null);
+    setIsSubmitting(true);
     try {
-      await verifyGmail(route.params.gmail, code.trim());
-      navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
-    } catch {
-      setErrorMessage('That code is invalid or expired. Try again.');
-    } finally {
+      // On success the shop is logged in and this screen is replaced by the address step.
+      await verifySignup(gmail, code);
+    } catch (error) {
+      busy.current = false;
       setIsSubmitting(false);
+      setMessage(verifyErrorMessage(error));
+      const { code: errorCode } = parseApiError(error);
+      // That code is gone; clear the boxes for the new one.
+      if (errorCode === 'too_many_attempts' || errorCode === 'code_expired')
+        setCode('');
     }
   }
 
+  async function handleResend() {
+    if (secondsLeft > 0 || isResending) return;
+    setIsResending(true);
+    setMessage(null);
+    try {
+      await resendVerification(gmail);
+      setCode('');
+      setSecondsLeft(RESEND_COOLDOWN_SECONDS);
+      setMessage({ key: 'verify.resent', tone: 'info' });
+    } catch (error) {
+      const { status, code: errorCode, body } = parseApiError(error);
+      const retryAfter = Number(
+        (body as { retryAfterSeconds?: unknown } | null)?.retryAfterSeconds,
+      );
+      if (errorCode === 'resend_cooldown' && retryAfter > 0) {
+        setSecondsLeft(retryAfter);
+        setMessage({
+          key: 'verify.waitBeforeResend',
+          params: { count: retryAfter },
+          tone: 'info',
+        });
+      } else {
+        setMessage({
+          key:
+            status === null
+              ? 'errors.network'
+              : errorCode === 'too_many_requests'
+              ? 'errors.codes.too_many_requests'
+              : 'errors.codes.email_send_failed',
+          tone: 'error',
+        });
+      }
+    } finally {
+      setIsResending(false);
+    }
+  }
+
+  const canResend = secondsLeft <= 0 && !isResending;
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.container}
+    <FormScreen
+      onBack={navigation.goBack}
+      relaxedSubtitle
+      subtitle={
+        <Trans
+          components={{ bold: <Text style={styles.email} /> }}
+          i18nKey="verify.sentTo"
+          values={{ email: gmail }}
+        />
+      }
+      title={t('verify.title')}
+    >
+      <Pressable
+        accessibilityLabel={t('verify.editEmail')}
+        accessibilityRole="link"
+        hitSlop={8}
+        onPress={() => navigation.navigate('Register', { gmail })}
+        style={({ pressed }) => [styles.editEmail, pressed && styles.pressed]}
       >
-        <View>
-          <View style={styles.headerRow}>
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={12}
-              onPress={() => navigation.goBack()}
-              style={styles.backButton}
-            >
-              <Text style={styles.backArrow}>←</Text>
-            </Pressable>
+        <Text style={styles.editEmailText}>{t('verify.editEmail')}</Text>
+      </Pressable>
 
-            <View style={styles.brandMark}>
-              <Text style={styles.brandMarkText}>K</Text>
-            </View>
-          </View>
+      <View style={styles.code}>
+        <OtpInput
+          accessibilityLabel={t('verify.codeLabel')}
+          autoFocus
+          length={CODE_LENGTH}
+          onChangeText={setCode}
+          value={code}
+        />
+      </View>
 
-          <Text style={styles.title}>Verify your email</Text>
-          <Text style={styles.subtitle}>
-            Enter the verification code sent to {route.params.gmail}.
-          </Text>
-
-          {/* Reassurance card, same stitched-spine motif used across the auth flow */}
-          <View style={styles.reassuranceCard}>
-            <View style={styles.reassuranceStitchRail}>
-              {Array.from({ length: STITCH_COUNT }).map((_, index) => (
-                <View key={index} style={styles.reassuranceStitchDot} />
-              ))}
-            </View>
-            <Text style={styles.reassuranceText}>
-              Verifying your email keeps your khata secure and gives you a way back in if you
-              ever lose access.
-            </Text>
-          </View>
-
-          <View style={styles.form}>
-            <View style={styles.otpField}>
-              <Text style={styles.otpLabel}>Verification code</Text>
-              <OtpInput autoFocus length={6} onChangeText={setCode} value={code} />
-            </View>
-
-            {errorMessage ? (
-              <View style={styles.errorBanner}>
-                <Text style={styles.errorText}>{errorMessage}</Text>
-              </View>
-            ) : null}
-
-            <PrimaryButton
-              label={isSubmitting ? 'Verifying...' : 'Verify email'}
-              disabled={isSubmitting}
-              onPress={handleVerification}
-              style={isSubmitting ? styles.disabledButton : undefined}
-            />
-          </View>
+      {message ? (
+        <FormMessage
+          message={t(message.key, message.params)}
+          style={styles.message}
+          tone={message.tone}
+        />
+      ) : null}
+      {message?.showLogin ? (
+        <View style={styles.loginLink}>
+          <FooterLink
+            action={t('signup.logIn')}
+            onPress={() => navigation.navigate('Login')}
+            prompt=""
+          />
         </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      ) : null}
+
+      <PrimaryButton
+        accessibilityLabel={t('verify.submit')}
+        disabled={isSubmitting}
+        label={isSubmitting ? t('verify.verifying') : t('verify.submit')}
+        onPress={handleVerification}
+        style={styles.submitButton}
+      />
+
+      <View style={styles.resendRow}>
+        <Text style={styles.resendPrompt}>{t('verify.resendPrompt')}</Text>
+        <Pressable
+          accessibilityLabel={
+            canResend
+              ? t('verify.resend')
+              : t('verify.resendIn', { seconds: secondsLeft })
+          }
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canResend }}
+          disabled={!canResend}
+          hitSlop={8}
+          onPress={handleResend}
+        >
+          <Text
+            style={[styles.resendAction, !canResend && styles.resendWaiting]}
+          >
+            {canResend
+              ? t('verify.resend')
+              : t('verify.resendIn', { seconds: secondsLeft })}
+          </Text>
+        </Pressable>
+      </View>
+    </FormScreen>
   );
 }
 
-function createStyles(s: (value: number) => number) {
+function createStyles(s: Scale) {
   return StyleSheet.create({
-    safeArea: {
-      backgroundColor: palette.background,
-      flex: 1,
+    email: {
+      color: palette.text,
+      ...fonts.bold,
     },
-    container: {
-      backgroundColor: palette.background,
-      flex: 1,
-      padding: s(spacing.xl),
-    },
-    headerRow: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: s(spacing.md),
-    },
-    backButton: {
-      alignItems: 'center',
-      backgroundColor: palette.featureBg,
-      borderRadius: radius.sm,
-      height: s(38),
+    editEmail: {
+      alignSelf: 'flex-start',
       justifyContent: 'center',
-      width: s(38),
+      marginTop: s(8),
+      minHeight: s(32),
     },
-    backArrow: {
+    editEmailText: {
       color: palette.accent,
-      fontFamily: fonts.bold,
-      fontSize: s(16),
+      ...fonts.bold,
+      fontSize: s.font(15),
     },
-    brandMark: {
-      alignItems: 'center',
-      backgroundColor: palette.accent,
-      borderRadius: radius.md,
-      height: s(44),
-      justifyContent: 'center',
-      width: s(44),
+    pressed: {
+      opacity: 0.7,
     },
-    brandMarkText: {
-      color: palette.primaryText,
-      fontFamily: fonts.bold,
-      fontSize: s(18),
-    },
-    title: {
-      color: palette.ink,
-      fontFamily: fonts.bold,
-      fontSize: s(34),
-      marginTop: s(spacing.xl),
-    },
-    subtitle: {
-      color: palette.subink,
-      fontFamily: fonts.regular,
-      fontSize: s(17),
-      lineHeight: s(25),
-      marginTop: s(spacing.sm),
-    },
-
-    // Reassurance card: same stitched-spine language as the rest of the auth flow
-    reassuranceCard: {
-      backgroundColor: palette.featureBg,
-      borderColor: palette.featureBorder,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      flexDirection: 'row',
+    code: {
       marginTop: s(24),
-      overflow: 'hidden',
-      paddingLeft: s(24),
-      paddingRight: s(16),
-      paddingVertical: s(14),
-      position: 'relative',
     },
-    reassuranceStitchRail: {
+    message: {
+      marginTop: s(20),
+    },
+    loginLink: {
+      marginTop: s(12),
+    },
+    submitButton: {
+      marginTop: s(32),
+    },
+    resendRow: {
       alignItems: 'center',
-      bottom: 0,
-      justifyContent: 'space-evenly',
-      left: s(10),
-      paddingVertical: s(12),
-      position: 'absolute',
-      top: 0,
-      width: s(4),
-    },
-    reassuranceStitchDot: {
-      backgroundColor: palette.accent,
-      borderRadius: s(2),
-      height: s(4),
-      opacity: 0.45,
-      width: s(4),
-    },
-    reassuranceText: {
-      color: palette.ink,
-      flex: 1,
-      fontFamily: fonts.regular,
-      fontSize: s(13),
-      lineHeight: s(19),
-    },
-
-    form: {
-      gap: s(spacing.md),
-      marginTop: s(28),
-    },
-    otpField: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: s(6),
+      justifyContent: 'center',
+      marginTop: s(20),
+      minHeight: s(44),
     },
-    otpLabel: {
-      color: palette.ink,
-      fontFamily: fonts.medium,
-      fontSize: s(13),
+    resendPrompt: {
+      color: palette.muted,
+      ...fonts.regular,
+      fontSize: s.font(15),
     },
-    errorBanner: {
-      backgroundColor: palette.featureBg,
-      borderColor: palette.secondaryBorder,
-      borderRadius: radius.sm,
-      borderWidth: 1,
-      padding: s(spacing.md),
+    resendAction: {
+      color: palette.accent,
+      ...fonts.bold,
+      fontSize: s.font(15),
     },
-    errorText: {
-      color: palette.accentDark,
-      fontFamily: fonts.medium,
-      fontSize: s(13),
-    },
-    disabledButton: {
-      opacity: 0.65,
+    resendWaiting: {
+      color: palette.muted,
     },
   });
 }

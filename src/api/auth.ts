@@ -16,17 +16,16 @@ export type RegisterDetails = {
   password: string;
   fullName: string;
   shopName: string;
-  address: string;
+  /** The app language when signing up; the new shop starts with it. */
+  language?: string;
 };
 
-type RegisterResponse = {
-  message: string;
-  verificationCode?: string;
-};
-
-type VerifyGmailResponse = {
-  message: string;
-};
+/**
+ * Register and resend only tell us a code was emailed. Outside production the
+ * server also sends the code back for manual testing; the app deliberately
+ * ignores it, so the owner always types the code from their inbox.
+ */
+export type VerificationSent = { status: 'verification_sent' };
 
 type ForgotPasswordResponse = {
   message: string;
@@ -49,7 +48,7 @@ function isAccessTokenValid(accessToken: string): boolean {
 
 export async function login(email: string, password: string): Promise<AuthTokens> {
   const url = `${apiConfig.baseUrl}/auth/login`;
-  console.log('Login request:', { email, url });
+  console.log('Login request:', { url });
 
   try {
     const { data } = await axios.post<LoginResponse>(
@@ -76,21 +75,31 @@ export async function login(email: string, password: string): Promise<AuthTokens
   }
 }
 
-export async function register(details: RegisterDetails): Promise<RegisterResponse> {
-  const { data } = await axios.post<RegisterResponse>(
-    `${apiConfig.baseUrl}/auth/register`,
-    details,
-  );
-
-  return data;
+/** Starts (or restarts) an email sign-up; safe to retry. */
+export async function register(details: RegisterDetails): Promise<VerificationSent> {
+  await axios.post(`${apiConfig.baseUrl}/auth/register`, details, { timeout: 15000 });
+  return { status: 'verification_sent' };
 }
 
-export async function verifyGmail(gmail: string, code: string): Promise<VerifyGmailResponse> {
-  const { data } = await axios.post<VerifyGmailResponse>(
+/** Emails a new sign-up code (the server answers the same for any email). */
+export async function resendVerification(gmail: string): Promise<VerificationSent> {
+  await axios.post(
+    `${apiConfig.baseUrl}/auth/resend-verification`,
+    { gmail },
+    { timeout: 15000 },
+  );
+  return { status: 'verification_sent' };
+}
+
+/** Confirms the emailed code and signs the new shop in (same tokens as login). */
+export async function verifyGmail(gmail: string, code: string): Promise<AuthTokens> {
+  const { data } = await axios.post<AuthTokens>(
     `${apiConfig.baseUrl}/auth/verify-gmail`,
     { gmail, code },
+    { timeout: 10000 },
   );
 
+  await storeTokens(data);
   return data;
 }
 
@@ -149,6 +158,21 @@ export async function restoreSession(): Promise<boolean> {
   }
 }
 
+/**
+ * Clears the local session first so logout always succeeds, then asks the
+ * backend to revoke the refresh token in the background (failures ignored).
+ */
 export async function logout(): Promise<void> {
+  const tokens = await getStoredTokens().catch(() => null);
   await clearStoredTokens();
+
+  if (tokens?.refreshToken) {
+    axios
+      .post(
+        `${apiConfig.baseUrl}/auth/logout`,
+        { refreshToken: tokens.refreshToken },
+        { timeout: 5000 },
+      )
+      .catch(() => undefined);
+  }
 }

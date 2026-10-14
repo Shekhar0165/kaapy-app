@@ -1,33 +1,30 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import axios from 'axios';
 import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 
-import type { RootStackParamList } from '../navigation';
+import { resendVerification } from '../api';
+import { parseApiError } from '../api/errors';
 import { useAuth } from '../auth';
+import { FooterLink, FormScreen } from '../components/FormScreen';
 import { FormInput } from '../components/FormInput';
+import { FormMessage } from '../components/FormMessage';
+import { GoogleLogo } from '../components/icons';
 import { PrimaryButton } from '../components/PrimaryButton';
-import { fonts, palette, radius, spacing } from '../theme/theme';
-import { useScale } from '../theme/useScale';
+import { SecondaryButton } from '../components/SecondaryButton';
+import type { RootStackParamList } from '../navigation';
+import { signInWithGoogle } from '../services/googleAuth';
+import { fonts, palette } from '../theme/theme';
+import { useScale, type Scale } from '../theme/useScale';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
-
-const TRUST_ITEMS = ['Secure', 'Synced', 'Reminders'] as const;
-const STITCH_COUNT = 3;
 
 export function LoginScreen({ navigation }: Props) {
   const { s } = useScale();
   const styles = createStyles(s);
-  const { login } = useAuth();
+  const { t } = useTranslation();
+  const { login, loginWithGoogle } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -35,7 +32,7 @@ export function LoginScreen({ navigation }: Props) {
 
   async function handleLogin() {
     if (!email.trim() || !password) {
-      setErrorMessage('Enter your email and password to continue.');
+      setErrorMessage(t('login.fillAll'));
       return;
     }
 
@@ -45,286 +42,157 @@ export function LoginScreen({ navigation }: Props) {
     try {
       await login(email.trim(), password);
     } catch (error) {
-      if (axios.isAxiosError(error) && !error.response) {
-        setErrorMessage('Unable to reach the server. Check your connection.');
+      if (parseApiError(error).code === 'email_not_verified') {
+        // Right password, email never confirmed: send a fresh code and go confirm it.
+        await openVerification(email.trim().toLowerCase());
+      } else if (axios.isAxiosError(error) && !error.response) {
+        setErrorMessage(t('errors.network'));
       } else if (axios.isAxiosError(error) && error.response?.status === 401) {
-        setErrorMessage('Invalid email or password.');
+        setErrorMessage(t('login.invalid'));
       } else {
-        setErrorMessage('Login failed. Please try again.');
+        setErrorMessage(t('login.failed'));
       }
     } finally {
       setIsSubmitting(false);
     }
   }
 
+  async function openVerification(gmail: string) {
+    let resendInSeconds: number | undefined;
+    try {
+      await resendVerification(gmail);
+    } catch (error) {
+      const { code, body } = parseApiError(error);
+      const retryAfter = Number((body as { retryAfterSeconds?: unknown } | null)?.retryAfterSeconds);
+      // A code sent moments ago still works; otherwise the code screen offers Resend.
+      resendInSeconds = code === 'resend_cooldown' && retryAfter > 0 ? retryAfter : 0;
+    }
+    navigation.navigate('VerifyGmail', { fromLogin: true, gmail, resendInSeconds });
+  }
+
+  async function handleGoogleLogin() {
+    setErrorMessage('');
+    setIsSubmitting(true);
+
+    try {
+      const idToken = await signInWithGoogle();
+      await loginWithGoogle(idToken);
+    } catch (error) {
+      setErrorMessage(error instanceof Error && error.message ? error.message : t('login.googleFailed'));
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.flex}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={styles.headerRow}>
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={12}
-              onPress={() => navigation.goBack()}
-              style={styles.backButton}
-            >
-              <Text style={styles.backArrow}>←</Text>
-            </Pressable>
-
-            <View style={styles.brandMark}>
-              <Text style={styles.brandMarkText}>K</Text>
-            </View>
-          </View>
-
-          <Text style={styles.title}>Welcome back</Text>
-          <Text style={styles.subtitle}>Log in to continue to your khata.</Text>
-
-          {/* Reassurance card, same stitched-spine motif as the Welcome hero */}
-          <View style={styles.reassuranceCard}>
-            <View style={styles.reassuranceStitchRail}>
-              {Array.from({ length: STITCH_COUNT }).map((_, index) => (
-                <View key={index} style={styles.reassuranceStitchDot} />
-              ))}
-            </View>
-            <Text style={styles.reassuranceText}>
-              Your khata is exactly where you left it. Log in to pick up where you stopped.
-            </Text>
-          </View>
-
-          <View style={styles.trustRow}>
-            {TRUST_ITEMS.map((label) => (
-              <View key={label} style={styles.trustChip}>
-                <View style={styles.trustDot} />
-                <Text style={styles.trustLabel}>{label}</Text>
-              </View>
-            ))}
-          </View>
-
-          <View style={styles.form}>
-            <FormInput
-              autoCapitalize="none"
-              autoComplete="email"
-              keyboardType="email-address"
-              label="Email address"
-              onChangeText={setEmail}
-              placeholder="you@example.com"
-              value={email}
-            />
-            <FormInput
-              autoCapitalize="none"
-              autoComplete="password"
-              label="Password"
-              onChangeText={setPassword}
-              placeholder="Enter your password"
-              secureTextEntry
-              value={password}
-            />
-
-            {errorMessage ? (
-              <View style={styles.errorBanner}>
-                <Text style={styles.errorText}>{errorMessage}</Text>
-              </View>
-            ) : null}
-
-            <PrimaryButton
-              label={isSubmitting ? 'Logging in...' : 'Login'}
-              disabled={isSubmitting}
-              onPress={handleLogin}
-              style={isSubmitting ? styles.disabledButton : undefined}
-            />
-
-            <Pressable
-              hitSlop={8}
-              onPress={() => navigation.navigate('ForgotPassword')}
-              style={styles.forgotLink}
-            >
-              <Text style={styles.link}>Forgot password?</Text>
-            </Pressable>
-          </View>
-        </ScrollView>
-
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>New to Kaapy?</Text>
-          <Pressable onPress={() => navigation.navigate('Register')}>
-            <Text style={styles.link}>Create an account</Text>
-          </Pressable>
+    <FormScreen
+      footer={
+        <FooterLink
+          action={t('login.createAccount')}
+          onPress={() => navigation.navigate('Register')}
+          prompt={t('login.newHere')}
+        />
+      }
+      onBack={navigation.canGoBack() ? navigation.goBack : undefined}
+      subtitle={t('login.subtitle')}
+      title={t('login.title')}
+    >
+      <View style={styles.form}>
+        <FormInput
+          autoCapitalize="none"
+          autoComplete="email"
+          keyboardType="email-address"
+          label={t('login.email')}
+          onChangeText={setEmail}
+          placeholder={t('login.emailPlaceholder')}
+          textContentType="emailAddress"
+          value={email}
+        />
+        <FormInput
+          autoCapitalize="none"
+          autoComplete="password"
+          label={t('login.password')}
+          onChangeText={setPassword}
+          placeholder={t('login.passwordPlaceholder')}
+          secureTextEntry
+          textContentType="password"
+          value={password}
+        />
+        <View style={styles.forgotRow}>
+          <Text
+            accessibilityRole="link"
+            onPress={() => navigation.navigate('ForgotPassword')}
+            style={styles.forgotLink}
+            suppressHighlighting
+          >
+            {t('login.forgot')}
+          </Text>
         </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </View>
+
+      {errorMessage ? <FormMessage message={errorMessage} style={styles.message} /> : null}
+
+      <PrimaryButton
+        disabled={isSubmitting}
+        label={isSubmitting ? t('login.submitting') : t('login.submit')}
+        onPress={handleLogin}
+        style={styles.loginButton}
+      />
+
+      <View style={styles.dividerRow}>
+        <View style={styles.divider} />
+        <Text style={styles.dividerLabel}>{t('common.or')}</Text>
+        <View style={styles.divider} />
+      </View>
+
+      <SecondaryButton
+        disabled={isSubmitting}
+        fontSize={16}
+        icon={<GoogleLogo size={s(20)} />}
+        label={t('login.google')}
+        onPress={handleGoogleLogin}
+      />
+    </FormScreen>
   );
 }
 
-function createStyles(s: (value: number) => number) {
+function createStyles(s: Scale) {
   return StyleSheet.create({
-    safeArea: {
-      backgroundColor: palette.background,
-      flex: 1,
-    },
-    flex: {
-      flex: 1,
-    },
-    scrollContent: {
-      flexGrow: 1,
-      padding: s(spacing.xl),
-    },
-    headerRow: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: s(spacing.md),
-    },
-    backButton: {
-      alignItems: 'center',
-      backgroundColor: palette.featureBg,
-      borderRadius: radius.sm,
-      height: s(38),
-      justifyContent: 'center',
-      width: s(38),
-    },
-    backArrow: {
-      color: palette.accent,
-      fontFamily: fonts.bold,
-      fontSize: s(16),
-    },
-    brandMark: {
-      alignItems: 'center',
-      backgroundColor: palette.accent,
-      borderRadius: radius.md,
-      height: s(44),
-      justifyContent: 'center',
-      width: s(44),
-    },
-    brandMarkText: {
-      color: palette.primaryText,
-      fontFamily: fonts.bold,
-      fontSize: s(18),
-    },
-    title: {
-      color: palette.ink,
-      fontFamily: fonts.bold,
-      fontSize: s(30),
-      marginTop: s(spacing.lg),
-    },
-    subtitle: {
-      color: palette.subink,
-      fontFamily: fonts.regular,
-      fontSize: s(15),
-      marginTop: s(spacing.xs),
-    },
-
-    // Reassurance card: same stitched-spine language as the Welcome hero
-    reassuranceCard: {
-      backgroundColor: palette.featureBg,
-      borderColor: palette.featureBorder,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      flexDirection: 'row',
-      marginTop: s(24),
-      overflow: 'hidden',
-      paddingLeft: s(24),
-      paddingRight: s(16),
-      paddingVertical: s(14),
-      position: 'relative',
-    },
-    reassuranceStitchRail: {
-      alignItems: 'center',
-      bottom: 0,
-      justifyContent: 'space-evenly',
-      left: s(10),
-      paddingVertical: s(12),
-      position: 'absolute',
-      top: 0,
-      width: s(4),
-    },
-    reassuranceStitchDot: {
-      backgroundColor: palette.accent,
-      borderRadius: s(2),
-      height: s(4),
-      opacity: 0.45,
-      width: s(4),
-    },
-    reassuranceText: {
-      color: palette.ink,
-      flex: 1,
-      fontFamily: fonts.regular,
-      fontSize: s(13),
-      lineHeight: s(19),
-    },
-
-    trustRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: s(8),
-      marginTop: s(14),
-    },
-    trustChip: {
-      alignItems: 'center',
-      backgroundColor: palette.background,
-      borderColor: palette.featureBorder,
-      borderRadius: s(999),
-      borderWidth: 1,
-      flexDirection: 'row',
-      gap: s(6),
-      paddingHorizontal: s(12),
-      paddingVertical: s(6),
-    },
-    trustDot: {
-      backgroundColor: palette.accent,
-      borderRadius: s(3),
-      height: s(6),
-      width: s(6),
-    },
-    trustLabel: {
-      color: palette.subink,
-      fontFamily: fonts.medium,
-      fontSize: s(11),
-    },
-
     form: {
-      gap: s(spacing.md),
-      marginTop: s(28),
+      gap: s(18),
+      marginTop: s(32),
     },
-    errorBanner: {
-      backgroundColor: palette.featureBg,
-      borderColor: palette.secondaryBorder,
-      borderRadius: radius.sm,
-      borderWidth: 1,
-      padding: s(spacing.md),
-    },
-    errorText: {
-      color: palette.accentDark,
-      fontFamily: fonts.medium,
-      fontSize: s(13),
-    },
-    disabledButton: {
-      opacity: 0.65,
+    forgotRow: {
+      alignItems: 'flex-end',
+      marginTop: s(-6),
     },
     forgotLink: {
-      alignSelf: 'flex-start',
-      paddingVertical: s(spacing.xs),
+      color: palette.accent,
+      ...fonts.bold,
+      fontSize: s.font(14),
+      paddingVertical: s(6),
     },
-    footer: {
+    message: {
+      marginTop: s(16),
+    },
+    loginButton: {
+      marginTop: s(16),
+    },
+    dividerRow: {
       alignItems: 'center',
       flexDirection: 'row',
-      gap: 5,
-      justifyContent: 'center',
-      paddingBottom: 12,
-      paddingTop: 8,
+      gap: s(12),
+      marginVertical: s(24),
     },
-    footerText: {
-      color: palette.subink,
-      fontFamily: fonts.regular,
-      fontSize: s(15),
+    divider: {
+      backgroundColor: palette.border,
+      flex: 1,
+      height: 1,
     },
-    link: {
-      color: palette.accent,
-      fontFamily: fonts.bold,
-      fontSize: s(15),
+    dividerLabel: {
+      color: palette.muted,
+      ...fonts.regular,
+      fontSize: s.font(13),
     },
   });
 }

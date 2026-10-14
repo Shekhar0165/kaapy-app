@@ -2,20 +2,24 @@
   "migIndex": 1,
   "data": [
     {
-      "path": "assets/fonts/Manrope-Bold.ttf",
-      "sha1": "38d6c98baaded9ea60e69f9a6aefa2d6de0f91a4"
+      "path": "assets/fonts/Figtree-Bold.ttf",
+      "sha1": "c9ad837b0fea9924ef0de0b679d35ac6d956fed3"
     },
     {
-      "path": "assets/fonts/Manrope-Medium.ttf",
-      "sha1": "67f2bbd06bf12486701b660066d774d18212c6b9"
+      "path": "assets/fonts/Figtree-ExtraBold.ttf",
+      "sha1": "0ab9081e50cf072a5f43d378198757e0978a78d1"
     },
     {
-      "path": "assets/fonts/Manrope-Regular.ttf",
-      "sha1": "a79767a1f0765e9452b43ed41b5d2406cf1e2fd7"
+      "path": "assets/fonts/Figtree-Medium.ttf",
+      "sha1": "5a2b9db2a1fd3f43439e7d2a062c69c6eaba4cc3"
     },
     {
-      "path": "assets/fonts/Manrope-SemiBold.ttf",
-      "sha1": "b5e59950465f67853440f82e2966b36cb0aeaa03"
+      "path": "assets/fonts/Figtree-Regular.ttf",
+      "sha1": "12d08905ace747fa86ea5e3c70fcc4b84c690383"
+    },
+    {
+      "path": "assets/fonts/Figtree-SemiBold.ttf",
+      "sha1": "e38d5cfa171e06c5eaeec8749b3a60c428a3d0c9"
     }
   ]
 }

@@ -1,145 +1,109 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { Home, IndianRupee, User } from 'lucide-react-native';
+import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import type { ComponentType } from 'react';
-import {
-  LayoutAnimation,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 
-import { fonts, palette, spacing } from '../theme/theme';
-import { useScale } from '../theme/useScale';
+import { fonts, palette, sizes } from '../theme/theme';
+import { useScale, type Scale } from '../theme/useScale';
+import { BarChartIcon, UserIcon, UsersIcon } from './icons';
 
-type LucideIcon = ComponentType<{
-  color: string;
-  size: number;
-  strokeWidth?: number;
-}>;
+type TabIcon = ComponentType<{ color: string; size?: number }>;
 
-const ICONS: Record<string, LucideIcon> = {
-  Home,
-  Balance: IndianRupee,
-  Profile: User,
+const ICONS: Record<string, TabIcon> = {
+  Customers: UsersIcon,
+  Balance: BarChartIcon,
+  Profile: UserIcon,
 };
 
-export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+// Nested screens that keep the tab bar visible; others (ledger, forms) use the full screen.
+const TAB_BAR_ROUTES = new Set(['Home', 'ProfileHome']);
+
+export function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   const { s } = useScale();
   const insets = useSafeAreaInsets();
   const styles = createStyles(s);
+  const { t } = useTranslation();
+
+  const nestedRoute = getFocusedRouteNameFromRoute(state.routes[state.index]);
+  if (nestedRoute && !TAB_BAR_ROUTES.has(nestedRoute)) {
+    return null;
+  }
 
   return (
-    <View style={[styles.wrapper, { paddingBottom: insets.bottom + s(8) }]}>
-      <View style={styles.bar}>
-        {state.routes.map((route, index) => {
-          const { options } = descriptors[route.key];
-          const label =
-            typeof options.tabBarLabel === 'string'
-              ? options.tabBarLabel
-              : options.title ?? route.name;
-          const isFocused = state.index === index;
-          const Icon = ICONS[route.name] ?? Home;
+    <View accessibilityRole="tablist" style={[styles.bar, { paddingBottom: insets.bottom }]}>
+      {state.routes.map((route, index) => {
+        const label = t(`tabs.${route.name}`, { defaultValue: route.name });
+        const isFocused = state.index === index;
+        const Icon = ICONS[route.name] ?? UsersIcon;
+        const color = isFocused ? palette.accent : palette.muted;
 
-          function handlePress() {
-            const event = navigation.emit({
-              canPreventDefault: true,
-              target: route.key,
-              type: 'tabPress',
-            });
+        function handlePress() {
+          const event = navigation.emit({
+            canPreventDefault: true,
+            target: route.key,
+            type: 'tabPress',
+          });
 
-            if (!isFocused && !event.defaultPrevented) {
-              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-              navigation.navigate(route.name);
-            }
+          if (!isFocused && !event.defaultPrevented) {
+            navigation.navigate(route.name, route.params);
           }
+        }
 
-          return (
-            <Pressable
-              key={route.key}
-              accessibilityRole="button"
-              accessibilityState={isFocused ? { selected: true } : {}}
-              hitSlop={8}
-              onPress={handlePress}
-              style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}
+        return (
+          <Pressable
+            key={route.key}
+            accessibilityLabel={label}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isFocused }}
+            onPress={handlePress}
+            style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}
+          >
+            <Icon color={color} size={s(24)} />
+            <Text
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              numberOfLines={1}
+              style={[styles.label, isFocused ? styles.labelActive : null]}
             >
-              <View style={[styles.pill, isFocused && styles.pillActive]}>
-                <Icon
-                  color={isFocused ? palette.primaryText : palette.subink}
-                  size={s(20)}
-                  strokeWidth={isFocused ? 2.4 : 2}
-                />
-                {isFocused ? <Text style={styles.labelActive}>{label}</Text> : null}
-              </View>
-              {!isFocused ? <Text style={styles.label}>{label}</Text> : null}
-            </Pressable>
-          );
-        })}
-      </View>
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
-function createStyles(s: (value: number) => number) {
+function createStyles(s: Scale) {
   return StyleSheet.create({
-    wrapper: {
-      backgroundColor: palette.background,
-      paddingHorizontal: s(spacing.lg),
-      paddingTop: s(8),
-    },
     bar: {
-      alignItems: 'center',
-      backgroundColor: palette.background,
-      borderColor: palette.featureBorder,
-      borderRadius: s(28),
-      borderWidth: 1,
-      elevation: 4,
+      backgroundColor: palette.surface,
+      borderTopColor: palette.border,
+      borderTopWidth: 1,
       flexDirection: 'row',
-      justifyContent: 'space-around',
-      paddingVertical: s(8),
-      shadowColor: '#000000',
-      shadowOffset: { width: 0, height: s(6) },
-      shadowOpacity: 0.06,
-      shadowRadius: s(12),
     },
     tab: {
       alignItems: 'center',
       flex: 1,
       gap: s(4),
-      paddingVertical: s(4),
+      minHeight: s(sizes.tabBarHeight),
+      paddingHorizontal: s(4),
+      paddingVertical: s(6),
+      justifyContent: 'center',
     },
     tabPressed: {
-      opacity: 0.85,
-      transform: [{ scale: 0.96 }],
-    },
-    pill: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: s(6),
-      paddingHorizontal: s(4),
-      paddingVertical: s(4),
-    },
-    pillActive: {
-      backgroundColor: palette.accent,
-      borderRadius: s(999),
-      elevation: 3,
-      paddingHorizontal: s(14),
-      paddingVertical: s(8),
-      shadowColor: palette.accentDark,
-      shadowOffset: { width: 0, height: s(3) },
-      shadowOpacity: 0.2,
-      shadowRadius: s(5),
+      opacity: 0.7,
     },
     label: {
-      color: palette.subink,
-      fontFamily: fonts.medium,
-      fontSize: s(11),
+      color: palette.muted,
+      ...fonts.semiBold,
+      fontSize: s.font(12),
     },
     labelActive: {
-      color: palette.primaryText,
-      fontFamily: fonts.semiBold,
-      fontSize: s(12),
+      color: palette.accent,
+      ...fonts.bold,
     },
   });
 }

@@ -1,343 +1,195 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
-import type { RootStackParamList } from '../navigation';
 import { register } from '../api';
+import { parseApiError } from '../api/errors';
+import { useAuth } from '../auth';
+import { FooterLink, FormScreen } from '../components/FormScreen';
 import { FormInput } from '../components/FormInput';
+import { FormMessage } from '../components/FormMessage';
+import { GoogleLogo } from '../components/icons';
 import { PrimaryButton } from '../components/PrimaryButton';
-import { fonts, palette, radius, spacing } from '../theme/theme';
-import { useScale } from '../theme/useScale';
+import { SecondaryButton } from '../components/SecondaryButton';
+import type { RootStackParamList } from '../navigation';
+import { signInWithGoogle } from '../services/googleAuth';
+import { i18n, t } from '../i18n';
+import { useScale, type Scale } from '../theme/useScale';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Register'>;
 
-export function RegisterScreen({ navigation }: Props) {
+const MIN_PASSWORD_LENGTH = 8;
+
+/** What the error means for the owner, and which way out to offer. */
+type Problem = { key: string; params?: Record<string, unknown>; action?: 'login' | 'google' };
+
+function registerProblem(error: unknown): Problem {
+  const { status, code } = parseApiError(error);
+  if (status === null) return { key: 'errors.network' };
+  if (code === 'account_exists_password') return { action: 'login', key: 'errors.codes.account_exists_password' };
+  if (code === 'account_exists_google') return { action: 'google', key: 'errors.codes.account_exists_google' };
+  if (code === 'email_send_failed' || code === 'too_many_requests') return { key: `errors.codes.${code}` };
+  if (status >= 500) return { key: 'errors.server' };
+  return { key: 'signup.failed' };
+}
+
+export function RegisterScreen({ navigation, route }: Props) {
   const { s } = useScale();
   const styles = createStyles(s);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const { loginWithGoogle } = useAuth();
   const [shopName, setShopName] = useState('');
-  const [address, setAddress] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [email, setEmail] = useState(route.params?.gmail ?? '');
+  const [password, setPassword] = useState('');
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // A second tap before React re-renders must not send a second request.
+  const inFlight = useRef(false);
 
   async function handleRegister() {
-    setErrorMessage('');
-    setIsSubmitting(true);
+    if (inFlight.current) return;
+    const gmail = email.trim().toLowerCase();
+    const trimmedShopName = shopName.trim();
 
+    if (!trimmedShopName || !gmail || !password) {
+      setProblem({ key: 'signup.fillAll' });
+      return;
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setProblem({ key: 'signup.shortPassword', params: { min: MIN_PASSWORD_LENGTH } });
+      return;
+    }
+
+    inFlight.current = true;
+    setProblem(null);
+    setIsSubmitting(true);
     try {
+      // The design asks only for a shop name; it is also used as the owner name.
       await register({
-        address: address.trim(),
-        fullName: name.trim(),
-        gmail: email.trim(),
+        fullName: trimmedShopName,
+        gmail,
+        language: i18n.language,
         password,
-        shopName: shopName.trim(),
+        shopName: trimmedShopName,
       });
-      navigation.navigate('VerifyGmail', { gmail: email.trim() });
-    } catch {
-      setErrorMessage('Registration failed. Check your details and try again.');
+      navigation.navigate('VerifyGmail', { gmail });
+    } catch (error) {
+      const { code, body } = parseApiError(error);
+      const retryAfter = Number((body as { retryAfterSeconds?: unknown } | null)?.retryAfterSeconds);
+      if (code === 'resend_cooldown') {
+        // A code went out less than a minute ago (details were still updated): use that one.
+        navigation.navigate('VerifyGmail', { gmail, resendInSeconds: retryAfter > 0 ? retryAfter : undefined });
+      } else {
+        setProblem(registerProblem(error));
+      }
     } finally {
+      inFlight.current = false;
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleGoogle() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setIsSubmitting(true);
+    try {
+      const idToken = await signInWithGoogle();
+      await loginWithGoogle(idToken);
+    } catch {
+      setProblem({ key: 'login.googleFailed' });
+    } finally {
+      inFlight.current = false;
       setIsSubmitting(false);
     }
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.container}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.headerRow}>
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={12}
-              onPress={() => navigation.goBack()}
-              style={styles.backButton}
-            >
-              <Text style={styles.backArrow}>←</Text>
-            </Pressable>
+    <FormScreen
+      footer={
+        <FooterLink
+          action={t('signup.logIn')}
+          onPress={() => navigation.navigate('Login')}
+          prompt={t('signup.haveAccount')}
+        />
+      }
+      onBack={navigation.canGoBack() ? navigation.goBack : undefined}
+      subtitle={t('signup.subtitle')}
+      title={t('signup.title')}
+    >
+      <View style={styles.form}>
+        <FormInput
+          autoCapitalize="words"
+          label={t('signup.shopName')}
+          onChangeText={setShopName}
+          placeholder={t('signup.shopNamePlaceholder')}
+          value={shopName}
+        />
+        <FormInput
+          autoCapitalize="none"
+          autoComplete="email"
+          keyboardType="email-address"
+          label={t('signup.email')}
+          onChangeText={setEmail}
+          placeholder={t('signup.emailPlaceholder')}
+          textContentType="emailAddress"
+          value={email}
+        />
+        <FormInput
+          autoCapitalize="none"
+          autoComplete="new-password"
+          label={t('signup.password')}
+          onChangeText={setPassword}
+          placeholder={t('signup.passwordPlaceholder')}
+          secureTextEntry
+          textContentType="newPassword"
+          value={password}
+        />
+      </View>
 
-            <View style={styles.brandMark}>
-              <Text style={styles.brandMarkText}>K</Text>
-            </View>
-          </View>
+      {problem ? <FormMessage message={t(problem.key, problem.params)} style={styles.message} /> : null}
+      {problem?.action === 'login' ? (
+        <SecondaryButton
+          accessibilityLabel={t('signup.logIn')}
+          label={t('signup.logIn')}
+          onPress={() => navigation.navigate('Login')}
+          style={styles.action}
+        />
+      ) : null}
+      {problem?.action === 'google' ? (
+        <SecondaryButton
+          accessibilityLabel={t('signup.continueWithGoogle')}
+          disabled={isSubmitting}
+          icon={<GoogleLogo size={s(20)} />}
+          label={t('signup.continueWithGoogle')}
+          onPress={handleGoogle}
+          style={styles.action}
+        />
+      ) : null}
 
-          <Text style={styles.title}>Create your account</Text>
-          {/* <Text style={styles.subtitle}>Start tracking your khata digitally.</Text> */}
-
-          {/* Reassurance card, same stitched-spine motif used on Welcome and Login */}
-          {/* <View style={styles.reassuranceCard}>
-            <View style={styles.reassuranceStitchRail}>
-              {Array.from({ length: STITCH_COUNT }).map((_, index) => (
-                <View key={index} style={styles.reassuranceStitchDot} />
-              ))}
-            </View>
-            <Text style={styles.reassuranceText}>
-              Two minutes to set up. Once your shop details are in, every udhar entry and reminder
-              is ready to go.
-            </Text>
-          </View> */}
-
-          <View style={styles.form}>
-            <View style={styles.sectionLabelRow}>
-              <View style={styles.sectionDot} />
-              <Text style={styles.sectionLabel}>Your details</Text>
-            </View>
-            <FormInput
-              autoComplete="name"
-              label="Full name"
-              onChangeText={setName}
-              placeholder="Ramesh Kumar"
-              value={name}
-            />
-            <FormInput
-              autoCapitalize="none"
-              autoComplete="email"
-              keyboardType="email-address"
-              label="Email address"
-              onChangeText={setEmail}
-              placeholder="you@example.com"
-              value={email}
-            />
-            <FormInput
-              autoCapitalize="none"
-              autoComplete="new-password"
-              label="Password"
-              onChangeText={setPassword}
-              placeholder="Create a password"
-              secureTextEntry
-              value={password}
-            />
-
-            <View style={[styles.sectionLabelRow, styles.sectionLabelSpacing]}>
-              <View style={styles.sectionDot} />
-              <Text style={styles.sectionLabel}>Shop details</Text>
-            </View>
-            <FormInput
-              label="Shop name"
-              onChangeText={setShopName}
-              placeholder="Kumar General Store"
-              value={shopName}
-            />
-            <FormInput
-              label="Shop address"
-              multiline
-              onChangeText={setAddress}
-              placeholder="Street, area, city"
-              style={styles.addressInput}
-              textAlignVertical="top"
-              value={address}
-            />
-            <Text style={styles.helperText}>
-              Your shop name and address appear on the WhatsApp and SMS reminders your customers
-              receive.
-            </Text>
-
-            {errorMessage ? (
-              <View style={styles.errorBanner}>
-                <Text style={styles.errorText}>{errorMessage}</Text>
-              </View>
-            ) : null}
-
-            <PrimaryButton
-              label={isSubmitting ? 'Creating account...' : 'Create account'}
-              disabled={isSubmitting}
-              onPress={handleRegister}
-              style={isSubmitting ? styles.disabledButton : undefined}
-            />
-          </View>
-        </ScrollView>
-
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Already have an account?</Text>
-          <Pressable onPress={() => navigation.navigate('Login')}>
-            <Text style={styles.link}>Login</Text>
-          </Pressable>
-        </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      <PrimaryButton
+        accessibilityLabel={t('signup.submit')}
+        disabled={isSubmitting}
+        label={isSubmitting ? t('signup.sending') : t('signup.submit')}
+        onPress={handleRegister}
+        style={styles.submitButton}
+      />
+    </FormScreen>
   );
 }
 
-function createStyles(s: (value: number) => number) {
+function createStyles(s: Scale) {
   return StyleSheet.create({
-    safeArea: {
-      backgroundColor: palette.background,
-      flex: 1,
-    },
-    container: {
-      backgroundColor: palette.background,
-      flex: 1,
-    },
-    scrollContent: {
-      paddingHorizontal: s(spacing.xl),
-      paddingTop: s(spacing.sm),
-      paddingBottom: s(spacing.xl),
-    },
-    headerRow: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: s(spacing.md),
-    },
-    backButton: {
-      alignItems: 'center',
-      backgroundColor: palette.featureBg,
-      borderRadius: radius.sm,
-      height: s(38),
-      justifyContent: 'center',
-      width: s(38),
-    },
-    backArrow: {
-      color: palette.accent,
-      fontFamily: fonts.bold,
-      fontSize: s(16),
-    },
-    brandMark: {
-      alignItems: 'center',
-      backgroundColor: palette.accent,
-      borderRadius: radius.md,
-      height: s(44),
-      justifyContent: 'center',
-      width: s(44),
-    },
-    brandMarkText: {
-      color: palette.primaryText,
-      fontFamily: fonts.bold,
-      fontSize: s(18),
-    },
-    title: {
-      color: palette.ink,
-      fontFamily: fonts.bold,
-      fontSize: s(28),
-      marginTop: s(spacing.lg),
-    },
-    subtitle: {
-      color: palette.subink,
-      fontFamily: fonts.regular,
-      fontSize: s(15),
-      marginTop: s(spacing.xs),
-    },
-
-    // Reassurance card: same stitched-spine language as Welcome and Login
-    reassuranceCard: {
-      backgroundColor: palette.featureBg,
-      borderColor: palette.featureBorder,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      flexDirection: 'row',
-      marginTop: s(20),
-      overflow: 'hidden',
-      paddingLeft: s(24),
-      paddingRight: s(16),
-      paddingVertical: s(14),
-      position: 'relative',
-    },
-    reassuranceStitchRail: {
-      alignItems: 'center',
-      bottom: 0,
-      justifyContent: 'space-evenly',
-      left: s(10),
-      paddingVertical: s(12),
-      position: 'absolute',
-      top: 0,
-      width: s(4),
-    },
-    reassuranceStitchDot: {
-      backgroundColor: palette.accent,
-      borderRadius: s(2),
-      height: s(4),
-      opacity: 0.45,
-      width: s(4),
-    },
-    reassuranceText: {
-      color: palette.ink,
-      flex: 1,
-      fontFamily: fonts.regular,
-      fontSize: s(13),
-      lineHeight: s(19),
-    },
-
     form: {
-      gap: s(spacing.md),
+      gap: s(18),
       marginTop: s(28),
     },
-    sectionLabelRow: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: s(8),
+    message: {
+      marginTop: s(20),
     },
-    sectionDot: {
-      backgroundColor: palette.accent,
-      borderRadius: s(3),
-      height: s(6),
-      width: s(6),
+    action: {
+      marginTop: s(12),
     },
-    sectionLabel: {
-      color: palette.ink,
-      fontFamily: fonts.semiBold,
-      fontSize: s(13),
-    },
-    sectionLabelSpacing: {
-      marginTop: s(spacing.sm),
-    },
-    addressInput: {
-      minHeight: s(84),
-    },
-    helperText: {
-      color: palette.subink,
-      fontFamily: fonts.regular,
-      fontSize: s(11),
-      lineHeight: s(16),
-      marginTop: s(-4),
-    },
-    errorBanner: {
-      backgroundColor: palette.featureBg,
-      borderColor: palette.secondaryBorder,
-      borderRadius: radius.sm,
-      borderWidth: 1,
-      padding: s(spacing.md),
-    },
-    errorText: {
-      color: palette.accentDark,
-      fontFamily: fonts.medium,
-      fontSize: s(13),
-    },
-    disabledButton: {
-      opacity: 0.65,
-    },
-    footer: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: 5,
-      justifyContent: 'center',
-      paddingBottom: s(spacing.md),
-      paddingHorizontal: s(spacing.xl),
-      paddingTop: s(spacing.sm),
-    },
-    footerText: {
-      color: palette.subink,
-      fontFamily: fonts.regular,
-      fontSize: s(15),
-    },
-    link: {
-      color: palette.accent,
-      fontFamily: fonts.bold,
-      fontSize: s(15),
+    submitButton: {
+      marginTop: s(28),
     },
   });
 }

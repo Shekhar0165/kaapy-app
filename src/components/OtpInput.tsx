@@ -1,104 +1,120 @@
 import { useRef } from 'react';
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Platform, StyleSheet, TextInput, View } from 'react-native';
 import type { TextInputInstance } from 'react-native';
 
 import { fonts, palette, radius } from '../theme/theme';
-import { useScale } from '../theme/useScale';
+import { useScale, type Scale } from '../theme/useScale';
+import { t } from '../i18n';
 
 type Props = {
   value: string;
   onChangeText: (text: string) => void;
   length?: number;
   autoFocus?: boolean;
+  accessibilityLabel?: string;
 };
 
-export function OtpInput({ value, onChangeText, length = 6, autoFocus }: Props) {
+/**
+ * One real text box per digit. Typing moves to the next box, Backspace on an
+ * empty box goes back, and pasting or autofilling the whole code (email or SMS
+ * one-time code) into any box fills all of them.
+ */
+export function OtpInput({
+  value,
+  onChangeText,
+  length = 6,
+  autoFocus,
+  accessibilityLabel = 'Verification code',
+}: Props) {
   const { s } = useScale();
   const styles = createStyles(s);
-  const inputRef = useRef<TextInputInstance>(null);
+  const refs = useRef<(TextInputInstance | null)[]>([]);
+  const digits = Array.from({ length }, (_, index) => value[index] ?? '');
 
-  function handleChangeText(text: string) {
-    onChangeText(text.replace(/[^0-9]/g, '').slice(0, length));
+  const focus = (index: number) => refs.current[Math.max(0, Math.min(length - 1, index))]?.focus();
+
+  function handleChange(index: number, text: string) {
+    const typed = text.replace(/\D/g, '');
+
+    // A whole code pasted or autofilled into one box.
+    if (typed.length > 1) {
+      const pasted = typed.length >= length ? typed.slice(-length) : typed;
+      const next = (typed.length >= length ? pasted : (value.slice(0, index) + pasted)).slice(0, length);
+      onChangeText(next);
+      focus(next.length >= length ? length - 1 : next.length);
+      return;
+    }
+
+    const chars = digits.slice();
+    chars[index] = typed;
+    // Keep the code contiguous: an emptied box drops everything after it.
+    const next = (typed ? chars.join('') : chars.slice(0, index).join('')).slice(0, length);
+    onChangeText(next);
+    if (typed && index < length - 1) focus(index + 1);
+  }
+
+  function handleKeyPress(index: number, key: string) {
+    if (key === 'Backspace' && !digits[index] && index > 0) {
+      onChangeText(value.slice(0, index - 1));
+      focus(index - 1);
+    }
   }
 
   return (
-    <Pressable onPress={() => inputRef.current?.focus()} style={styles.row}>
-      {Array.from({ length }).map((_, index) => {
-        const digit = value[index] ?? '';
-        const isActive = index === value.length;
-
-        return (
-          <View
-            key={index}
-            style={[
-              styles.box,
-              digit ? styles.boxFilled : null,
-              isActive ? styles.boxActive : null,
-            ]}
-          >
-            <Text style={styles.digit}>{digit}</Text>
-          </View>
-        );
-      })}
-
-      <TextInput
-        ref={inputRef}
-        autoFocus={autoFocus}
-        autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}
-        caretHidden
-        keyboardType="number-pad"
-        maxLength={length}
-        onChangeText={handleChangeText}
-        style={styles.hiddenInput}
-        textContentType="oneTimeCode"
-        value={value}
-      />
-    </Pressable>
+    <View accessibilityLabel={accessibilityLabel} style={styles.row}>
+      {digits.map((digit, index) => (
+        <TextInput
+          key={index}
+          ref={(node) => {
+            refs.current[index] = node;
+          }}
+          accessibilityLabel={
+            index === 0 ? accessibilityLabel : t('verify.digitLabel', { index: index + 1, total: length })
+          }
+          autoComplete={
+            index === 0 ? (Platform.OS === 'android' ? 'sms-otp' : 'one-time-code') : 'off'
+          }
+          autoFocus={autoFocus && index === 0}
+          caretHidden
+          importantForAutofill={index === 0 ? 'yes' : 'no'}
+          keyboardType="number-pad"
+          onChangeText={(text) => handleChange(index, text)}
+          onFocus={() => {
+            // Always continue from the first empty box.
+            if (index > value.length) focus(value.length);
+          }}
+          onKeyPress={({ nativeEvent }) => handleKeyPress(index, nativeEvent.key)}
+          selectTextOnFocus
+          style={[styles.box, index === Math.min(value.length, length - 1) ? styles.boxActive : null]}
+          textAlign="center"
+          textContentType={index === 0 ? 'oneTimeCode' : 'none'}
+          value={digit}
+        />
+      ))}
+    </View>
   );
 }
 
-function createStyles(s: (value: number) => number) {
+function createStyles(s: Scale) {
   return StyleSheet.create({
     row: {
       flexDirection: 'row',
       gap: s(10),
     },
     box: {
-      alignItems: 'center',
-      backgroundColor: palette.background,
-      borderColor: palette.secondaryBorder,
-      borderRadius: radius.sm,
-      borderWidth: 1,
-      height: s(52),
-      justifyContent: 'center',
-      width: s(44),
-    },
-    boxFilled: {
-      backgroundColor: palette.featureBg,
+      backgroundColor: palette.surface,
+      borderColor: palette.border,
+      borderRadius: radius.input,
+      borderWidth: 2,
+      color: palette.text,
+      flex: 1,
+      ...fonts.bold,
+      fontSize: s.font(24),
+      height: s(60),
+      padding: 0,
     },
     boxActive: {
       borderColor: palette.accent,
-      borderWidth: 2,
-    },
-    digit: {
-      color: palette.ink,
-      fontFamily: fonts.bold,
-      fontSize: s(20),
-    },
-    hiddenInput: {
-      height: 1,
-      left: 0,
-      opacity: 0,
-      position: 'absolute',
-      top: 0,
-      width: 1,
     },
   });
 }

@@ -1,6 +1,21 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Ledger notifications are sent from the owner's own SIM (restricted on Google Play). -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- Lists the active SIMs so the owner can pick which one sends customer SMS. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- react-native-nitro-geolocation adds background-location pieces; Kaapy only reads
+         location once in the foreground, so strip them (they also crash on boot on Android 7). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" tools:node="remove" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove" />
 
     <application
       android:name=".MainApplication"
@@ -23,5 +38,13 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
       </activity>
+      <!-- Background location components from react-native-nitro-geolocation (unused). -->
+      <service android:name="com.margelo.nitro.nitrogeolocation.background.NitroBackgroundLocationService" tools:node="remove" />
+      <service android:name="com.margelo.nitro.nitrogeolocation.background.NitroBackgroundHeadlessTaskService" tools:node="remove" />
+      <service android:name="com.margelo.nitro.nitrogeolocation.background.NitroBootRestoreJobService" tools:node="remove" />
+      <receiver android:name="com.margelo.nitro.nitrogeolocation.background.NitroLocationUpdateReceiver" tools:node="remove" />
+      <receiver android:name="com.margelo.nitro.nitrogeolocation.background.NitroGeofenceReceiver" tools:node="remove" />
+      <receiver android:name="com.margelo.nitro.nitrogeolocation.background.NitroActivityRecognitionReceiver" tools:node="remove" />
+      <receiver android:name="com.margelo.nitro.nitrogeolocation.background.NitroBootReceiver" tools:node="remove" />
     </application>
 </manifest>

@@ -1,2 +1,7 @@
 export { RootNavigator } from './RootNavigator';
-export type { RootStackParamList } from './types';
+export type {
+  CustomersStackParamList,
+  MainTabParamList,
+  ProfileStackParamList,
+  RootStackParamList,
+} from './types';

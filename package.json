@@ -3,24 +3,34 @@
   "version": "0.0.1",
   "private": true,
   "scripts": {
-    "android": "react-native run-android",
+    "android": "npm run reverse && react-native run-android",
     "ios": "react-native run-ios",
     "lint": "eslint .",
     "start": "react-native start",
-    "test": "jest"
+    "test": "jest",
+    "reverse": "adb reverse tcp:8081 tcp:8081 && adb reverse tcp:3000 tcp:3000",
+    "about:generate": "node scripts/generate-about.js",
+    "i18n:check": "node scripts/i18n-check.js"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^3.1.1",
+    "@react-native-google-signin/google-signin": "^16.1.5",
     "@react-native/new-app-screen": "0.87.1",
     "@react-navigation/bottom-tabs": "^7.18.18",
     "@react-navigation/native": "^7.3.18",
     "@react-navigation/native-stack": "^7.18.10",
     "axios": "^1.20.0",
+    "i18next": "26.4.2",
+    "intl-pluralrules": "2.0.1",
     "jwt-decode": "^4.0.0",
     "lucide-react-native": "^1.42.0",
     "react": "19.2.3",
+    "react-i18next": "17.0.15",
     "react-native": "0.87.1",
+    "react-native-contacts": "^8.0.10",
     "react-native-dotenv": "^4.1.1",
+    "react-native-nitro-geolocation": "^2.0.2",
+    "react-native-nitro-modules": "^0.37.1",
     "react-native-safe-area-context": "^5.5.2",
     "react-native-screens": "^4.27.0",
     "react-native-svg": "^15.15.5"
@@ -48,5 +58,13 @@
   },
   "engines": {
     "node": ">= 22.11.0"
+  },
+  "codegenConfig": {
+    "name": "KaapySpecs",
+    "type": "modules",
+    "jsSrcsDir": "specs",
+    "android": {
+      "javaPackageName": "com.kaapyapp.specs"
+    }
   }
 }
