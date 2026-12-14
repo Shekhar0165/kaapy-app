@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -7,10 +7,11 @@ import { Avatar } from '../components/Avatar';
 import { GlobeIcon } from '../components/icons';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { SecondaryButton } from '../components/SecondaryButton';
-import { SmsPreview } from '../components/SmsPreview';
+import { MessagePreview } from '../components/MessagePreview';
 import { useLanguage } from '../i18n/useLanguage';
 import type { RootStackParamList } from '../navigation';
 import { fonts, palette, radius } from '../theme/theme';
+import { FadeIn, motion, ScalePressable } from '../animations/motion';
 import { useScale, type Scale } from '../theme/useScale';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Welcome'>;
@@ -24,13 +25,8 @@ export function WelcomeScreen({ navigation }: Props) {
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.brandRow}>
-          <View style={styles.brandMark}>
-            <Text style={styles.brandMarkText}>K</Text>
-          </View>
-          <Text style={styles.brandName}>{t('welcome.brand')}</Text>
-          <View style={styles.flex} />
-          <Pressable
+        <View style={styles.topRow}>
+          <ScalePressable
             accessibilityLabel={t('welcome.languageChip', { language: language.nativeName })}
             accessibilityRole="button"
             hitSlop={8}
@@ -41,13 +37,33 @@ export function WelcomeScreen({ navigation }: Props) {
             <Text numberOfLines={1} style={styles.languageChipText}>
               {language.nativeName}
             </Text>
-          </Pressable>
+          </ScalePressable>
         </View>
 
-        {/* Illustration: an entry and the SMS the customer receives for it */}
+        {/* Design board "Welcome": big centred brand, tagline, then the example card. */}
+        {/* Entrance: the mark pops, the name and words rise, the example slides up, then the buttons. */}
+        <FadeIn duration={520} from="scale">
+          <View style={styles.brandMark}>
+            <Text style={styles.brandMarkText}>K</Text>
+          </View>
+        </FadeIn>
+        <FadeIn delay={motion.stagger * 2}>
+          <Text style={styles.brandName}>{t('welcome.brand')}</Text>
+        </FadeIn>
+        <FadeIn delay={motion.stagger * 3}>
+          <Text accessibilityRole="header" style={styles.title}>
+            {t('welcome.title')}
+          </Text>
+          <Text style={styles.subtitle}>
+            {t('welcome.subtitle')}
+          </Text>
+        </FadeIn>
+
+        {/* Illustration: an entry and the email the customer receives for it */}
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.example}>
+          <FadeIn delay={motion.stagger * 5} distance={24}>
           <View style={styles.entryCard}>
-            <Avatar fontSize={18} name={t('welcome.demoName')} size={44} />
+            <Avatar name={t('welcome.demoName')} />
             <View style={styles.entryCopy}>
               <Text style={styles.entryName}>{t('welcome.demoName')}</Text>
               <Text style={styles.entryNote}>{t('welcome.demoNote')}</Text>
@@ -57,29 +73,32 @@ export function WelcomeScreen({ navigation }: Props) {
               <Text style={styles.entryNote}>{t('welcome.demoGave')}</Text>
             </View>
           </View>
-          <SmsPreview
-            label={t('welcome.demoSmsLabel')}
-            message={t('welcome.demoSms')}
-            style={styles.smsPreview}
-          />
+          </FadeIn>
+          <FadeIn delay={motion.stagger * 7} distance={24}>
+            <MessagePreview
+              label={t('welcome.demoMessageLabel')}
+              message={t('welcome.demoMessage')}
+              style={styles.messagePreview}
+            />
+          </FadeIn>
         </View>
-
-        <Text accessibilityRole="header" style={styles.title}>
-          {t('welcome.title')}
-        </Text>
-        <Text style={styles.subtitle}>
-          {t('welcome.subtitle')}
-        </Text>
 
         <View style={styles.spacer} />
 
-        <View style={styles.actions}>
-          <PrimaryButton label={t('welcome.createAccount')} onPress={() => navigation.navigate('Register')} />
-          <SecondaryButton
-            label={t('welcome.haveAccount')}
-            onPress={() => navigation.navigate('Login')}
+        <FadeIn delay={motion.stagger * 9} distance={20} style={styles.actions}>
+          {/* For shops and customers alike: the next screen asks which account. */}
+          <PrimaryButton
+            label={t('welcome.createAccount')}
+            onPress={() => navigation.navigate('RoleSelect', { intent: 'signup' })}
+            style={styles.action}
           />
-        </View>
+          <SecondaryButton
+            fontSize={16}
+            label={t('login.submit')}
+            onPress={() => navigation.navigate('RoleSelect', { intent: 'login' })}
+            style={styles.action}
+          />
+        </FadeIn>
       </ScrollView>
     </SafeAreaView>
   );
@@ -93,59 +112,77 @@ function createStyles(s: Scale) {
     },
     content: {
       flexGrow: 1,
-      paddingHorizontal: s(24),
-      paddingVertical: s(32),
+      paddingBottom: s(26),
+      paddingHorizontal: s(20),
+      paddingTop: s(12),
     },
-    brandRow: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: s(10),
-    },
-    brandMark: {
-      alignItems: 'center',
-      backgroundColor: palette.accent,
-      borderRadius: radius.sm,
-      height: s(40),
-      justifyContent: 'center',
-      width: s(40),
-    },
-    brandMarkText: {
-      color: palette.onAccent,
-      ...fonts.extraBold,
-      fontSize: s.font(22),
-    },
-    flex: {
-      flex: 1,
+    topRow: {
+      alignItems: 'flex-end',
     },
     languageChip: {
       alignItems: 'center',
       backgroundColor: palette.surface,
       borderColor: palette.border,
-      borderRadius: 999,
-      borderWidth: 1.5,
+      borderRadius: radius.pill,
+      borderWidth: 1,
       flexDirection: 'row',
       gap: s(6),
       maxWidth: '50%',
-      minHeight: s(36),
-      paddingHorizontal: s(12),
+      minHeight: s(34),
+      paddingHorizontal: s(14),
     },
     languageChipText: {
       color: palette.text,
       ...fonts.semiBold,
       flexShrink: 1,
-      fontSize: s.font(14),
+      fontSize: s.font(13),
     },
     pressed: {
       opacity: 0.7,
     },
+    brandMark: {
+      alignItems: 'center',
+      alignSelf: 'center',
+      backgroundColor: palette.accent,
+      borderRadius: radius.hero,
+      height: s(72),
+      justifyContent: 'center',
+      marginTop: s(36),
+      width: s(72),
+    },
+    brandMarkText: {
+      color: palette.onAccent,
+      ...fonts.extraBold,
+      fontSize: s.font(38),
+    },
     brandName: {
       color: palette.text,
+      ...fonts.extraBold,
+      fontSize: s.font(44),
+      lineHeight: s.line(52),
+      marginTop: s(16),
+      textAlign: 'center',
+    },
+    title: {
+      color: palette.text,
       ...fonts.bold,
-      fontSize: s.font(22),
+      fontSize: s.font(20),
+      lineHeight: s.line(26),
+      marginTop: s(8),
+      textAlign: 'center',
+    },
+    // Design board .pp, centred.
+    subtitle: {
+      color: palette.muted,
+      ...fonts.regular,
+      fontSize: s.font(14),
+      lineHeight: s.line(21),
+      marginTop: s(6),
+      textAlign: 'center',
     },
     example: {
-      gap: s(12),
-      marginTop: s(48),
+      gap: s(10),
+      marginTop: s(30),
     },
     entryCard: {
       alignItems: 'center',
@@ -155,7 +192,7 @@ function createStyles(s: Scale) {
       borderWidth: 1,
       flexDirection: 'row',
       gap: s(12),
-      padding: s(16),
+      padding: s(14),
     },
     entryCopy: {
       flex: 1,
@@ -163,48 +200,37 @@ function createStyles(s: Scale) {
     },
     entryName: {
       color: palette.text,
-      ...fonts.bold,
-      fontSize: s.font(16),
+      ...fonts.semiBold,
+      fontSize: s.font(15),
     },
     entryNote: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(13),
+      fontSize: s.font(12),
     },
     entryAmountColumn: {
       alignItems: 'flex-end',
       gap: s(2),
     },
     entryAmount: {
-      color: palette.accent,
-      ...fonts.extraBold,
-      fontSize: s.font(18),
+      color: palette.due,
+      ...fonts.bold,
+      fontSize: s.font(15),
     },
-    smsPreview: {
-      borderRadius: 18,
+    messagePreview: {
       marginLeft: s(24),
-    },
-    title: {
-      color: palette.text,
-      ...fonts.extraBold,
-      fontSize: s.font(32),
-      letterSpacing: -0.5,
-      lineHeight: s.line(37),
-      marginTop: s(36),
-    },
-    subtitle: {
-      color: palette.muted,
-      ...fonts.regular,
-      fontSize: s.font(16),
-      lineHeight: s.line(24),
-      marginTop: s(12),
     },
     spacer: {
       flex: 1,
       minHeight: s(24),
     },
+    // Design board .ft: two buttons side by side, gap 10.
     actions: {
-      gap: s(12),
+      flexDirection: 'row',
+      gap: s(10),
+    },
+    action: {
+      flex: 1,
     },
   });
 }

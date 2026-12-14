@@ -1,5 +1,5 @@
 import { apiRequest } from './client';
-import type { EntryType } from './transactions';
+import type { LedgerEntryType } from '../theme/theme';
 
 export type ReportPeriod = 'today' | 'month' | 'all';
 
@@ -23,7 +23,7 @@ export type BalanceReport = {
     id: string;
     customerId: string;
     customerName: string;
-    type: EntryType;
+    type: LedgerEntryType;
     amount: number;
     createdAt: string;
   }[];

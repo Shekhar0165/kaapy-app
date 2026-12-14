@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { fonts, palette, radius } from '../theme/theme';
+import { ScalePressable } from '../animations/motion';
 import { useScale, type Scale } from '../theme/useScale';
 
 type Props = {
@@ -15,13 +16,13 @@ type Props = {
   busy?: boolean;
 };
 
-/** Large tappable choice card, e.g. "Choose from contacts" / "Enter manually". */
+/** Large tappable choice card, e.g. "I own a shop" / "I'm a customer". */
 export function OptionCard({ title, description, icon, iconBackground, onPress, disabled, busy }: Props) {
   const { s } = useScale();
   const styles = createStyles(s);
 
   return (
-    <Pressable
+    <ScalePressable
       accessibilityHint={description}
       accessibilityLabel={title}
       accessibilityRole="button"
@@ -37,11 +38,12 @@ export function OptionCard({ title, description, icon, iconBackground, onPress, 
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.description}>{description}</Text>
       </View>
-    </Pressable>
+    </ScalePressable>
   );
 }
 
 function createStyles(s: Scale) {
+  // Design board .card: white, 1px border, radius 16, padding 14; bold title and a 12px muted line.
   return StyleSheet.create({
     card: {
       alignItems: 'center',
@@ -50,9 +52,8 @@ function createStyles(s: Scale) {
       borderRadius: radius.card,
       borderWidth: 1,
       flexDirection: 'row',
-      gap: s(14),
-      minHeight: s(88),
-      padding: s(18),
+      gap: s(12),
+      padding: s(14),
     },
     pressed: {
       opacity: 0.7,
@@ -62,25 +63,26 @@ function createStyles(s: Scale) {
     },
     icon: {
       alignItems: 'center',
-      borderRadius: s(24),
-      height: s(48),
+      borderRadius: s(22),
+      height: s(44),
       justifyContent: 'center',
-      width: s(48),
+      width: s(44),
     },
     copy: {
       flex: 1,
-      gap: s(4),
+      gap: s(2),
     },
     title: {
       color: palette.text,
       ...fonts.bold,
-      fontSize: s.font(17),
+      fontSize: s.font(15),
+      lineHeight: s.line(21),
     },
     description: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(14),
-      lineHeight: s.line(20),
+      fontSize: s.font(12),
+      lineHeight: s.line(18),
     },
   });
 }

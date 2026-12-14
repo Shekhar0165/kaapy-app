@@ -3,7 +3,7 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
-import { BackButton } from '../components/BackButton';
+import { ScreenHeader } from '../components/ScreenHeader';
 import licenses from '../config/licenses.json';
 import type { ProfileStackParamList } from '../navigation';
 import { fontFor, fonts, palette } from '../theme/theme';
@@ -25,18 +25,15 @@ export function LicensesScreen({ navigation }: Props) {
         initialNumToRender={30}
         keyExtractor={(item) => `${item.name}@${item.version}`}
         ListHeaderComponent={
-          <View style={styles.header}>
-            <BackButton onPress={navigation.goBack} />
-            <Text accessibilityRole="header" style={styles.title}>
-              {t('settings.about.licenses')}
-            </Text>
+          <>
+            <ScreenHeader onBack={navigation.goBack} title={t('settings.about.licenses')} />
             <Text style={styles.subtitle}>{t('licenses.intro', { count: licenses.length })}</Text>
-          </View>
+          </>
         }
         renderItem={({ item }) => (
           <View accessible style={styles.row}>
             {/* Package names and license ids are technical words: always Latin. */}
-            <Text style={[styles.name, fontFor('en', 'semiBold')]}>{item.name}</Text>
+            <Text style={[styles.name, fontFor('en', 'regular')]}>{item.name}</Text>
             <Text style={[styles.meta, fontFor('en', 'regular')]}>{`${item.version} · ${item.license}`}</Text>
           </View>
         )}
@@ -48,12 +45,19 @@ export function LicensesScreen({ navigation }: Props) {
 function createStyles(s: Scale) {
   return StyleSheet.create({
     safeArea: { backgroundColor: palette.background, flex: 1 },
-    content: { paddingBottom: s(32), paddingHorizontal: s(20), paddingTop: s(16) },
-    header: { gap: s(8), marginBottom: s(12) },
-    title: { color: palette.text, ...fonts.extraBold, fontSize: s.font(26), lineHeight: s.line(34) },
-    subtitle: { color: palette.muted, ...fonts.regular, fontSize: s.font(14), lineHeight: s.line(20) },
-    row: { borderBottomColor: palette.border, borderBottomWidth: 1, gap: s(2), paddingVertical: s(10) },
-    name: { color: palette.text, fontSize: s.font(15) },
-    meta: { color: palette.muted, fontSize: s.font(13) },
+    content: { paddingBottom: s(32), paddingHorizontal: s(20), paddingTop: s(4) },
+    subtitle: { color: palette.muted, ...fonts.regular, fontSize: s.font(14), lineHeight: s.line(21), marginBottom: s(14) },
+    // Design board .tg: name left, licence right.
+    row: {
+      alignItems: 'center',
+      borderBottomColor: palette.border,
+      borderBottomWidth: 1,
+      flexDirection: 'row',
+      gap: s(12),
+      justifyContent: 'space-between',
+      paddingVertical: s(14),
+    },
+    name: { color: palette.text, flexShrink: 1, fontSize: s.font(15) },
+    meta: { color: palette.muted, fontSize: s.font(12), textAlign: 'right' },
   });
 }

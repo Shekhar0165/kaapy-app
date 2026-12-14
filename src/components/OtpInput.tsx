@@ -96,25 +96,28 @@ export function OtpInput({
 }
 
 function createStyles(s: Scale) {
+  // Design board .ot: 46x56 white boxes, radius 12, 1px border, 22px bold, gap 8, centred.
   return StyleSheet.create({
     row: {
       flexDirection: 'row',
-      gap: s(10),
+      gap: s(8),
+      justifyContent: 'center',
     },
     box: {
       backgroundColor: palette.surface,
       borderColor: palette.border,
       borderRadius: radius.input,
-      borderWidth: 2,
+      borderWidth: 1,
       color: palette.text,
-      flex: 1,
       ...fonts.bold,
-      fontSize: s.font(24),
-      height: s(60),
+      fontSize: s.font(22),
+      height: s(56),
       padding: 0,
+      width: s(46),
     },
     boxActive: {
       borderColor: palette.accent,
+      borderWidth: 1.5,
     },
   });
 }

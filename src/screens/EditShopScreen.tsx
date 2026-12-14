@@ -125,21 +125,22 @@ function EditShopForm({ navigation, shop }: Props & { shop: Shop }) {
           value={shop.gmail}
         />
 
-        <View style={styles.addressField}>
-          <Text style={styles.label}>{t('editShop.address')}</Text>
-          <Pressable
-            accessibilityHint={t('profile.addressHint')}
-            accessibilityLabel={`Address: ${address ?? 'not added'}`}
-            accessibilityRole="button"
-            onPress={() => navigation.navigate('ShopAddress')}
-            style={({ pressed }) => [styles.addressBox, pressed && styles.pressed]}
-          >
+        {/* Same white box as the fields above: small label inside, value below. */}
+        <Pressable
+          accessibilityHint={t('profile.addressHint')}
+          accessibilityLabel={`Address: ${address ?? 'not added'}`}
+          accessibilityRole="button"
+          onPress={() => navigation.navigate('ShopAddress')}
+          style={({ pressed }) => [styles.addressBox, pressed && styles.pressed]}
+        >
+          <View style={styles.addressCopy}>
+            <Text style={styles.label}>{t('editShop.address')}</Text>
             <Text style={[styles.addressText, !address && styles.addressPlaceholder]}>
               {address ?? t('profile.addAddress')}
             </Text>
-            <ChevronRightIcon color={palette.muted} size={s(20)} />
-          </Pressable>
-        </View>
+          </View>
+          <ChevronRightIcon color={palette.muted} size={s(20)} />
+        </Pressable>
       </View>
 
       {formError ? <FormMessage message={formError} style={styles.message} /> : null}
@@ -150,36 +151,36 @@ function EditShopForm({ navigation, shop }: Props & { shop: Shop }) {
 function createStyles(s: Scale) {
   return StyleSheet.create({
     form: {
-      gap: s(18),
-      marginTop: s(28),
-    },
-    addressField: {
-      gap: s(8),
-    },
-    label: {
-      color: palette.text,
-      ...fonts.semiBold,
-      fontSize: s.font(14),
+      gap: s(12),
     },
     addressBox: {
       alignItems: 'center',
       backgroundColor: palette.surface,
       borderColor: palette.border,
       borderRadius: radius.input,
-      borderWidth: 1.5,
+      borderWidth: 1,
       flexDirection: 'row',
       gap: s(12),
-      minHeight: s(sizes.inputHeight),
-      paddingHorizontal: s(16),
-      paddingVertical: s(12),
+      minHeight: s.line(sizes.inputHeight),
+      paddingLeft: s(14),
+      paddingRight: s(12),
+      paddingVertical: s(9),
     },
     pressed: {
       opacity: 0.7,
     },
+    addressCopy: {
+      flex: 1,
+      gap: s(2),
+    },
+    label: {
+      color: palette.muted,
+      ...fonts.medium,
+      fontSize: s.font(12),
+    },
     addressText: {
       color: palette.text,
-      flex: 1,
-      ...fonts.regular,
+      ...fonts.semiBold,
       fontSize: s.font(16),
       lineHeight: s.line(22),
     },
@@ -187,7 +188,7 @@ function createStyles(s: Scale) {
       color: palette.placeholder,
     },
     message: {
-      marginTop: s(20),
+      marginTop: s(12),
     },
   });
 }

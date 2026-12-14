@@ -3,9 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { onCustomersChanged } from '../api/customerEvents';
 import { fetchCustomer, getCachedCustomer } from '../api/customers';
 import { friendlyErrorMessage, parseApiError } from '../api/errors';
-import { onNotificationUpdated } from '../api/notifications';
 import { fetchTransactions, type ApiTransaction } from '../api/transactions';
-import { toCustomerSummary, type CustomerSummary } from './useCustomers';
+import { shopBalanceOf, toCustomerSummary, type CustomerSummary } from './useCustomers';
 
 const PAGE_SIZE = 30;
 
@@ -53,7 +52,12 @@ export function useLedger(customerId: string) {
         if (current !== generation.current) return;
         setState({
           // The ledger endpoint's balance is read with the entries, so they agree.
-          customer: { ...toCustomerSummary(customer), balance: page.balance },
+          customer: {
+            ...toCustomerSummary(customer),
+            balance: page.balance,
+            receivedFromKaapy: page.receivedFromKaapy ?? 0,
+            shopBalance: shopBalanceOf(page.balance, page.shopDue),
+          },
           entries: page.items,
           error: null,
           isLoadingMore: false,
@@ -87,25 +91,6 @@ export function useLedger(customerId: string) {
 
   // A new entry (or customer change) was saved somewhere: reload.
   useEffect(() => onCustomersChanged(() => load('refresh')), [load]);
-
-  // The backend just returned a new notification state for an entry: patch that row.
-  useEffect(
-    () =>
-      onNotificationUpdated((update) => {
-        setState((previous) => {
-          if (!previous.entries.some((entry) => entry.id === update.transactionId)) return previous;
-          return {
-            ...previous,
-            entries: previous.entries.map((entry) =>
-              entry.id === update.transactionId
-                ? { ...entry, notification: { smsDelivered: update.smsDelivered, status: update.status } }
-                : entry,
-            ),
-          };
-        });
-      }),
-    [],
-  );
 
   const loadMore = useCallback(async () => {
     if (!state.nextCursor || loadingMore.current || state.isRefreshing) return;

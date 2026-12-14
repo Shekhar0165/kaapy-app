@@ -1,18 +1,13 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import { Alert, PermissionsAndroid, Platform } from 'react-native';
-import Contacts, { type Contact } from 'react-native-contacts';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { PermissionsAndroid } from 'react-native';
 
 import * as customersApi from '../src/api/customers';
 import type { ApiCustomer } from '../src/api/customers';
 import * as shopApi from '../src/api/shop';
 import * as transactionsApi from '../src/api/transactions';
 import type { ApiTransaction } from '../src/api/transactions';
-import * as contactsService from '../src/services/contacts';
-import { notifyCustomer } from '../src/services/smsNotifier';
 import { AddEntryScreen } from '../src/screens/AddEntryScreen';
-import { ContactPickerScreen } from '../src/screens/ContactPickerScreen';
 import { LedgerScreen } from '../src/screens/LedgerScreen';
 import { formatIstDateTime, istDayKey, istDayLabel } from '../src/utils/datetime';
 import { uuidV4 } from '../src/utils/id';
@@ -21,7 +16,6 @@ import { apiError, makeNavigation, render } from '../test-utils/render';
 
 jest.mock('../src/api/shop');
 jest.mock('../src/api/transactions');
-jest.mock('../src/services/smsNotifier', () => ({ notifyCustomer: jest.fn(async () => undefined) }));
 jest.mock('../src/api/customers', () => ({
   ...jest.requireActual('../src/api/customers'),
   fetchCustomer: jest.fn(),
@@ -30,7 +24,6 @@ jest.mock('../src/api/customers', () => ({
 
 const customers = jest.mocked(customersApi);
 const transactions = jest.mocked(transactionsApi);
-const mockedContacts = jest.mocked(Contacts);
 
 jest.setTimeout(30000);
 
@@ -56,16 +49,11 @@ function entry(overrides: Partial<ApiTransaction>): ApiTransaction {
     customerId: 'c1',
     id: 't1',
     note: null,
-    notification: { smsDelivered: false, status: 'sms_sent' },
+    notification: { status: 'email_sent' },
     type: 'gave',
     ...overrides,
   };
 }
-
-const settle = (ms = 50) =>
-  ReactTestRenderer.act(async () => {
-    await new Promise<void>((resolve) => setTimeout(resolve, ms));
-  });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -176,6 +164,19 @@ describe('Ledger', () => {
     expect(text).toContain('Advance ₹50');
   });
 
+  test('an entry that reached the customer in the Kaapy app says so', async () => {
+    customers.fetchCustomer.mockResolvedValue(customer({ hasApp: true }));
+    transactions.fetchTransactions.mockResolvedValue({
+      balance: 120000,
+      items: [entry({ notification: { status: 'app_sent' } })],
+      nextCursor: null,
+    });
+    const screen = await render(
+      <LedgerScreen navigation={makeNavigation()} route={{ params: { customerId: 'c1' } } as any} />,
+    );
+    expect(screen.text()).toContain('Sent to Kaapy app');
+  });
+
   test('shows the empty state', async () => {
     customers.fetchCustomer.mockResolvedValue(customer());
     transactions.fetchTransactions.mockResolvedValue({ balance: 0, items: [], nextCursor: null });
@@ -215,18 +216,12 @@ describe('Ledger', () => {
 });
 
 function saveResult() {
-  return {
-    balance: 0,
-    customerPhone: '+919876543210',
-    hasEmail: false,
-    messageText: 'SERVER TEXT',
-    transaction: entry({}),
-  };
+  return { balance: 0, transaction: entry({}) };
 }
 
 describe('Add entry', () => {
-  async function openAddEntry(type: 'gave' | 'got' = 'gave') {
-    customers.fetchCustomer.mockResolvedValue(customer({ balance: 465000 }));
+  async function openAddEntry(type: 'gave' | 'got' = 'gave', email: string | null = 'ramesh@example.com') {
+    customers.fetchCustomer.mockResolvedValue(customer({ balance: 465000, email }));
     transactions.fetchTransactions.mockResolvedValue({ balance: 465000, items: [], nextCursor: null });
     const navigation = makeNavigation();
     const screen = await render(
@@ -251,25 +246,35 @@ describe('Add entry', () => {
     expect(disabled()).toBe(false);
   });
 
-  test('says what the customer will get; the real text always comes from the server', async () => {
+  test('says the customer will get an email; the real text always comes from the server', async () => {
     const { screen } = await openAddEntry();
     await screen.type('Amount in rupees', '500.50');
-    expect(screen.text()).toContain('Ramesh will get a message with the amount and the total due.');
+    expect(screen.text()).toContain('Ramesh will get an email with the amount and the total due.');
     expect(screen.text()).not.toContain('Rs.');
+  });
+
+  test('a customer using the Kaapy app is told there, even without an email', async () => {
+    customers.fetchCustomer.mockResolvedValue(customer({ balance: 465000, email: null, hasApp: true }));
+    transactions.fetchTransactions.mockResolvedValue({ balance: 465000, items: [], nextCursor: null });
+    const screen = await render(
+      <AddEntryScreen navigation={makeNavigation()} route={{ params: { customerId: 'c1', type: 'gave' } } as any} />,
+    );
+    expect(screen.text()).toContain('Ramesh will get a notification in the Kaapy app with the amount and the total due.');
+    expect(screen.text()).not.toContain('will get an email');
+  });
+
+  test('a customer without an email: no promise of a message', async () => {
+    const { screen } = await openAddEntry('gave', null);
+    expect(screen.text()).not.toContain('will get an email');
   });
 
   test('sends paise, no date, and one clientRequestId; then goes back and refreshes', async () => {
     transactions.createTransaction.mockResolvedValue({
       balance: 515050,
-      customerPhone: '+919876543210',
-      hasEmail: false,
-      messageText: 'SERVER TEXT',
-      transaction: entry({
-        amount: 50050,
-        id: 'saved-1',
-        notification: { smsDelivered: false, status: 'pending' },
-      }),
+      transaction: entry({ amount: 50050, id: 'saved-1', notification: { status: 'pending' } }),
     });
+    const requestPermission = jest.spyOn(PermissionsAndroid, 'request');
+    const requestPermissions = jest.spyOn(PermissionsAndroid, 'requestMultiple');
     const { navigation, screen } = await openAddEntry();
     await screen.type('Amount in rupees', '500.50');
     await screen.type('Item or note', '  Tea, biscuits ');
@@ -290,24 +295,9 @@ describe('Add entry', () => {
       type: 'gave',
     });
     expect(Object.keys(body)).not.toContain('date');
-    // The SMS goes out with exactly the server's text and phone.
-    expect(jest.mocked(notifyCustomer)).toHaveBeenCalledWith({
-      phone: '+919876543210',
-      text: 'SERVER TEXT',
-      transactionId: 'saved-1',
-    });
-    expect(navigation.goBack).toHaveBeenCalled();
-  });
-
-  test('a replayed save of an already-notified entry does not text again', async () => {
-    transactions.createTransaction.mockResolvedValue({
-      ...saveResult(),
-      transaction: entry({ id: 'saved-1', notification: { smsDelivered: false, status: 'sms_sent' } }),
-    });
-    const { navigation, screen } = await openAddEntry();
-    await screen.type('Amount in rupees', '500');
-    await screen.pressButton('Save entry');
-    expect(jest.mocked(notifyCustomer)).not.toHaveBeenCalled();
+    // Saving asks for no permission: the server emails the customer, the phone sends nothing.
+    expect(requestPermission).not.toHaveBeenCalled();
+    expect(requestPermissions).not.toHaveBeenCalled();
     expect(navigation.goBack).toHaveBeenCalled();
   });
 
@@ -329,6 +319,38 @@ describe('Add entry', () => {
     expect(navigation.goBack).toHaveBeenCalled();
   });
 
+  test("udhaar shows only what the customer can spend; over it, the server's refusal is explained", async () => {
+    customers.fetchCustomer.mockResolvedValue(
+      customer({ balance: 6000, credit: { available: 4000, status: 'on' }, hasApp: true }),
+    );
+    transactions.fetchTransactions.mockResolvedValue({ balance: 6000, items: [], nextCursor: null });
+    // Another shop used some credit meanwhile: the server's newer number is explained.
+    transactions.createTransaction.mockRejectedValue(
+      apiError(422, { available: 2000, code: 'credit_limit', message: 'x' }),
+    );
+    const navigation = makeNavigation();
+    const screen = await render(
+      <AddEntryScreen navigation={navigation} route={{ params: { customerId: 'c1', type: 'gave' } } as any} />,
+    );
+    expect(screen.text()).toContain('Ramesh can spend ₹40 on udhaar.');
+    await screen.type('Amount in rupees', '50');
+    expect(screen.text()).toContain("Ramesh can't take ₹50. Enter ₹40 or less.");
+    await screen.type('Amount in rupees', '30');
+    await screen.pressButton('Save entry');
+    expect(screen.text()).toContain("Ramesh can't take ₹30. Enter ₹20 or less.");
+    expect(navigation.goBack).not.toHaveBeenCalled();
+  });
+
+  test('no credit line for payments, or for customers without the app (no limit)', async () => {
+    const { screen } = await openAddEntry('gave');
+    expect(screen.text()).not.toContain('Kaapy credit');
+    customers.fetchCustomer.mockResolvedValue(customer({ credit: { available: 4000, status: 'on' }, hasApp: true }));
+    const got = await render(
+      <AddEntryScreen navigation={makeNavigation()} route={{ params: { customerId: 'c1', type: 'got' } } as any} />,
+    );
+    expect(got.text()).not.toContain('Kaapy credit');
+  });
+
   test('a new visit to the screen gets a new clientRequestId', async () => {
     transactions.createTransaction.mockResolvedValue(saveResult());
     const ids: string[] = [];
@@ -342,117 +364,3 @@ describe('Add entry', () => {
   });
 });
 
-describe('Contacts', () => {
-  const raw = (id: string, name: string, phones: string[], emails: string[] = []) => ({
-    emails,
-    id,
-    name,
-    phones,
-  });
-
-  test('merges SIM and Google copies of one number, keeps no-account contacts', () => {
-    const merged = contactsService.mergeContacts([
-      raw('g1', 'Ramesh Kumar', ['+91 98765 43210'], ['Ramesh@Example.com']),
-      raw('local1', 'Amit (no account)', ['7000011111']),
-      raw('sim:0', 'RAMESH', ['09876543210']),
-      raw('sim:1', 'Bina SIM only', ['9000000001']),
-      raw('sim:2', '', ['9000000002']),
-      raw('g2', 'Bina Rao', ['+919000000001']),
-      raw('g3', 'Landline', ['011 2345 6789']),
-    ]);
-
-    // A contact with no name anywhere is shown by number (the picker lists those under #).
-    expect(merged).toEqual([
-      { emails: [], id: 'sim:2', name: '+91 90000 00002', numbers: ['9000000002'] },
-      { emails: [], id: 'local1', name: 'Amit (no account)', numbers: ['7000011111'] },
-      { emails: [], id: 'sim:1', name: 'Bina SIM only', numbers: ['9000000001'] },
-      { emails: ['ramesh@example.com'], id: 'g1', name: 'Ramesh Kumar', numbers: ['9876543210'] },
-    ]);
-  });
-
-  test('a later record names a contact that only had a number', () => {
-    const merged = contactsService.mergeContacts([
-      raw('sim:0', '', ['9000000002']),
-      raw('g1', 'Sunita Devi', ['+91 90000 00002', '9000000003']),
-    ]);
-    expect(merged).toEqual([
-      { emails: [], id: 'sim:0', name: 'Sunita Devi', numbers: ['9000000002', '9000000003'] },
-    ]);
-  });
-
-  test('shows our explanation once, then the system permission request', async () => {
-    await AsyncStorage.clear();
-    const originalOS = Platform.OS;
-    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
-      buttons?.find((button) => button.text === 'Continue')?.onPress?.();
-    });
-    const request = jest.spyOn(PermissionsAndroid, 'request').mockResolvedValue('granted');
-
-    try {
-      expect(await contactsService.requestContactsAccess()).toBe('granted');
-      expect(alert).toHaveBeenCalledTimes(1);
-      expect(request).toHaveBeenCalledWith(
-        PermissionsAndroid.PERMISSIONS.READ_CONTACTS,
-        expect.any(Object),
-      );
-      // Order: our explanation before the system request.
-      expect(alert.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[0]);
-
-      await contactsService.requestContactsAccess();
-      expect(alert).toHaveBeenCalledTimes(1);
-      expect(request).toHaveBeenCalledTimes(2);
-    } finally {
-      Object.defineProperty(Platform, 'OS', { configurable: true, value: originalOS });
-    }
-  });
-
-  test('declining our explanation never reaches the system request', async () => {
-    await AsyncStorage.clear();
-    jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
-      buttons?.find((button) => button.text === 'Not now')?.onPress?.();
-    });
-    const request = jest.spyOn(PermissionsAndroid, 'request');
-    expect(await contactsService.requestContactsAccess()).toBe('denied');
-    expect(request).not.toHaveBeenCalled();
-  });
-
-  test('the picker lists, expands several numbers and returns the email too', async () => {
-    mockedContacts.getAllWithoutPhotos.mockResolvedValueOnce([
-      {
-        displayName: 'Bina Rao',
-        emailAddresses: [{ email: 'bina@example.com', label: 'home' }],
-        phoneNumbers: [
-          { label: 'mobile', number: '9000000001' },
-          { label: 'work', number: '9000000002' },
-        ],
-        recordID: '2',
-      },
-      { displayName: 'Amit Shah', phoneNumbers: [{ label: 'mobile', number: '7000011111' }], recordID: '1' },
-    ] as unknown as Contact[]);
-    const navigation = makeNavigation();
-    const screen = await render(<ContactPickerScreen navigation={navigation} route={{} as any} />, {
-      withShop: false,
-    });
-    await settle();
-
-    expect(screen.text()).toContain('Amit Shah');
-    await screen.press('Bina Rao, 2 numbers');
-    await screen.press('Use +91 90000 00002');
-    expect(navigation.popTo).toHaveBeenCalledWith('AddCustomer', {
-      contact: { email: 'bina@example.com', name: 'Bina Rao', phone: '9000000002' },
-    });
-  });
-
-  test('an empty address book offers manual entry', async () => {
-    mockedContacts.getAllWithoutPhotos.mockResolvedValueOnce([]);
-    const navigation = makeNavigation();
-    const screen = await render(<ContactPickerScreen navigation={navigation} route={{} as any} />, {
-      withShop: false,
-    });
-    await settle();
-    expect(screen.text()).toContain('No contacts with a mobile number');
-    await screen.pressButton('Enter manually');
-    expect(navigation.popTo).toHaveBeenCalledWith('AddCustomer', { manual: true });
-  });
-});

@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { emitCustomersChanged } from '../api/customerEvents';
 import { friendlyErrorMessage, parseApiError } from '../api/errors';
@@ -21,16 +21,16 @@ import { FormInput } from '../components/FormInput';
 import { FormMessage } from '../components/FormMessage';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { useLedger } from '../hooks/useLedger';
-import { notifyCustomer } from '../services/smsNotifier';
-import { ensureSmsPermission } from '../services/smsPermission';
 import type { CustomersStackParamList } from '../navigation';
 import { entryColors, fonts, palette, radius, type EntryType } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
 import { firstName } from '../utils/format';
 import { uuidV4 } from '../utils/id';
-import { parseRupeesToPaise, sanitizeRupeeInput } from '../utils/money';
+import { formatPaise, parseRupeesToPaise, sanitizeRupeeInput } from '../utils/money';
+import { checkSpend } from '../utils/spend';
 import { t } from '../i18n';
 import { useTranslation } from 'react-i18next';
+import { useSuccess } from '../animations/Success';
 import { useOptionalShop } from '../shop/ShopProvider';
 
 type Props = NativeStackScreenProps<CustomersStackParamList, 'AddEntry'>;
@@ -45,12 +45,16 @@ const MODE_COPY: Record<EntryType, { label: string; noteLabel: string; notePlace
 export function AddEntryScreen({ navigation, route }: Props) {
   const { s } = useScale();
   const styles = createStyles(s);
+  const insets = useSafeAreaInsets();
   useTranslation();
   const { customerId } = route.params;
   const { customer } = useLedger(customerId);
   const shopContext = useOptionalShop();
-  // Off in Settings: entries are saved without messaging the customer.
-  const notifyCustomers = shopContext?.shop?.settings?.notifyCustomers !== false;
+  // The server emails the customer about the entry when messages are on in
+  // Settings and the customer has an email saved.
+  const notifyOn = shopContext?.shop?.settings?.notifyCustomers !== false;
+  // Customers with the Kaapy app get a notification there; others an email, if saved.
+  const willNotify = notifyOn && Boolean(customer?.hasApp || customer?.email);
   const [mode, setMode] = useState<EntryType>(route.params.type);
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
@@ -61,12 +65,15 @@ export function AddEntryScreen({ navigation, route }: Props) {
   // screen again for the next entry mounts it fresh with a new id.
   const [clientRequestId] = useState(uuidV4);
   const savingRef = useRef(false);
+  const { celebrate } = useSuccess();
 
   const colors = entryColors[mode];
   const copy = MODE_COPY[mode];
   const amountPaise = parseRupeesToPaise(amount);
   const customerName = customer?.name ?? t('entry.customerFallback');
-  const canSave = amountPaise !== null && Boolean(customer) && !isSaving;
+  // Udhaar for a customer with the app: checked live as the amount is typed (the server checks again).
+  const spend = mode === 'gave' && customer?.credit ? checkSpend(customer.credit, customer.balance, amountPaise) : null;
+  const canSave = amountPaise !== null && Boolean(customer) && !isSaving && !spend?.over;
 
   function handleAmountChange(text: string) {
     setAmount(sanitizeRupeeInput(text));
@@ -74,41 +81,48 @@ export function AddEntryScreen({ navigation, route }: Props) {
   }
 
   async function handleSave() {
-    if (amountPaise === null || savingRef.current) return;
+    if (amountPaise === null || savingRef.current || spend?.over) return;
     savingRef.current = true;
     setIsSaving(true);
     setErrorMessage('');
 
     try {
-      // First save of the session: explain and ask for SMS permission (Android).
-      // A refusal is fine: the backend falls back to email.
-      if (notifyCustomers) await ensureSmsPermission().catch(() => false);
-
-      const saved = await createTransaction(customerId, {
+      // The server emails the customer (when they have an email); nothing is sent from the phone.
+      const { transaction } = await createTransaction(customerId, {
         amountPaise,
         clientRequestId,
         note: note.trim() || undefined,
         type: mode,
       });
-      // Sends from the owner's SIM in the background (outside this screen), then
-      // reports the result. Nothing is shown to the owner about it.
-      // Only while the server still waits for a result: a retried save that
-      // returned an already-notified entry must not text the customer again.
-      if (saved.transaction.notification.status === 'pending' && saved.messageText) {
-        notifyCustomer({
-          phone: saved.customerPhone,
-          text: saved.messageText,
-          transactionId: saved.transaction.id,
-        });
-      }
       // Refreshes the ledger (new entry on top, new balance) and the customer list.
       emitCustomersChanged();
+      celebrate({
+        amount: formatPaise(amountPaise),
+        // Kaapy-credit udhaar is paid into the shop's Kaapy wallet at once; cash for it comes back out.
+        note: transaction?.toShopWallet
+          ? t('entry.toWallet', { amount: formatPaise(transaction.toShopWallet) })
+          : transaction?.fromShopWallet
+            ? t('entry.fromWallet', { amount: formatPaise(transaction.fromShopWallet) })
+            : undefined,
+        title: t('success.entrySaved'),
+        tone: mode === 'gave' ? 'due' : 'good',
+      });
       navigation.goBack();
     } catch (error) {
       // Keep everything the owner typed; the same clientRequestId is reused on retry.
-      const { status } = parseApiError(error);
+      const { status, code, body } = parseApiError(error);
+      const available = (body as { available?: unknown } | null)?.available;
       setErrorMessage(
-        status === 404
+        code === 'credit_limit' || code === 'credit_blocked'
+          ? // Spent elsewhere meanwhile: what they can take now (never why).
+            t('entry.overSpend', {
+              entered: formatPaise(amountPaise),
+              max: formatPaise((typeof available === 'number' ? available : 0) + Math.max(0, -(customer?.balance ?? 0))),
+              name: firstName(customerName),
+            })
+          : code === 'credit_off'
+            ? t('entry.creditOff', { name: firstName(customerName) })
+          : status === 404
           ? t('entry.customerGone')
           : status === 400
             ? t('entry.checkInput')
@@ -121,7 +135,7 @@ export function AddEntryScreen({ navigation, route }: Props) {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}
@@ -147,10 +161,7 @@ export function AddEntryScreen({ navigation, route }: Props) {
                   accessibilityRole="radio"
                   accessibilityState={{ checked: isActive }}
                   onPress={() => setMode(option)}
-                  style={[
-                    styles.toggleOption,
-                    isActive && { backgroundColor: entryColors[option].main },
-                  ]}
+                  style={[styles.toggleOption, isActive && { backgroundColor: entryColors[option].main }]}
                 >
                   <Text style={[styles.toggleLabel, isActive && styles.toggleLabelActive]}>
                     {t(MODE_COPY[option].label)}
@@ -160,9 +171,9 @@ export function AddEntryScreen({ navigation, route }: Props) {
             })}
           </View>
 
-          <View style={styles.amountField}>
+          <View style={styles.big}>
             <Text style={styles.label}>{t('entry.amount')}</Text>
-            <View style={[styles.amountBox, { borderColor: colors.main }]}>
+            <View style={styles.amountRow}>
               <Text style={[styles.amountText, { color: colors.main }]}>₹</Text>
               <TextInput
                 accessibilityLabel={t('entry.amountA11y')}
@@ -187,33 +198,57 @@ export function AddEntryScreen({ navigation, route }: Props) {
             />
           </View>
 
+          {/* Udhaar for a customer with the app: only what they can spend, checked as you type. */}
+          {spend && customer?.credit ? (
+            <View
+              accessibilityLiveRegion="polite"
+              accessible
+              style={[styles.creditLine, spend.over && styles.creditLineOver]}
+              testID="spend-line"
+            >
+              <Text style={[styles.creditText, spend.over && styles.creditTextOver]}>
+                {customer.credit.status === 'off' && spend.maxEntry === 0
+                  ? t('entry.creditOffLine', { name: firstName(customer.name) })
+                  : spend.over && spend.maxEntry > 0
+                    ? t('entry.overSpend', {
+                        entered: formatPaise(amountPaise ?? 0),
+                        max: formatPaise(spend.maxEntry),
+                        name: firstName(customer.name),
+                      })
+                    : t('entry.canSpendOnly', { amount: formatPaise(spend.canSpend), name: firstName(customer.name) })}
+              </Text>
+            </View>
+          ) : null}
+
           {/* No date input: the server stamps the entry when it is saved. */}
           <View accessible style={styles.dateLine}>
             <ClockIcon color={palette.muted} size={s(18)} />
             <Text style={styles.dateText}>{t('entry.dateAuto')}</Text>
           </View>
 
-          {/* The real message text always comes from the server when the entry is saved. */}
-          {notifyCustomers ? (
+          {/* The message itself is written and sent by the server when the entry is saved. */}
+          {willNotify ? (
             <View style={styles.preview}>
               <MessageIcon color={palette.teal} size={s(18)} />
               <Text style={styles.previewText}>
-                {t('entry.willGetMessage', { name: firstName(customerName) })}
+                {customer?.hasApp
+                  ? t('entry.willGetApp', { name: firstName(customerName) })
+                  : t('entry.willGetEmail', { name: firstName(customerName) })}
               </Text>
             </View>
           ) : null}
 
           {errorMessage ? <FormMessage message={errorMessage} style={styles.message} /> : null}
+        </ScrollView>
 
-          <View style={styles.spacer} />
-
+        <View style={[styles.footer, { paddingBottom: Math.max(s(26), insets.bottom) }]}>
           <PrimaryButton
             color={colors.main}
             disabled={!canSave}
             label={isSaving ? t('common.saving') : t('entry.save')}
             onPress={handleSave}
           />
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -230,104 +265,122 @@ function createStyles(s: Scale) {
     },
     content: {
       flexGrow: 1,
-      paddingBottom: s(32),
-      paddingHorizontal: s(24),
-      paddingTop: s(24),
+      paddingBottom: s(16),
+      paddingHorizontal: s(20),
     },
+    // Segmented You gave / You got on a green-tint track.
     toggle: {
-      backgroundColor: palette.track,
+      backgroundColor: palette.accentSoft,
       borderRadius: radius.button,
       flexDirection: 'row',
-      gap: s(4),
-      marginTop: s(20),
-      minHeight: s(56),
+      marginBottom: s(10),
       padding: s(4),
     },
     toggleOption: {
       alignItems: 'center',
-      borderRadius: radius.sm,
+      borderRadius: radius.input,
       flex: 1,
       justifyContent: 'center',
-      paddingHorizontal: s(6),
-      paddingVertical: s(8),
+      padding: s(11),
     },
     toggleLabel: {
-      color: palette.text,
-      ...fonts.semiBold,
-      fontSize: s.font(16),
+      color: palette.muted,
+      ...fonts.bold,
+      fontSize: s.font(15),
       textAlign: 'center',
     },
     toggleLabelActive: {
       color: palette.onAccent,
-      ...fonts.bold,
     },
-    amountField: {
-      gap: s(8),
-      marginTop: s(24),
+    // Design .big: muted label over a 40px centred amount.
+    big: {
+      alignItems: 'center',
+      paddingBottom: s(14),
+      paddingTop: s(6),
     },
     label: {
-      color: palette.text,
-      ...fonts.semiBold,
+      color: palette.muted,
+      ...fonts.regular,
       fontSize: s.font(14),
     },
-    amountBox: {
+    amountRow: {
       alignItems: 'center',
-      backgroundColor: palette.surface,
-      borderRadius: radius.button,
-      borderWidth: 2,
       flexDirection: 'row',
-      gap: s(6),
-      minHeight: s.line(72),
-      paddingHorizontal: s(18),
+      gap: s(4),
+      justifyContent: 'center',
+      maxWidth: '100%',
+      minHeight: s.line(56),
     },
     amountText: {
       ...fonts.extraBold,
-      fontSize: s.font(32),
+      fontSize: s.font(40),
     },
     amountInput: {
-      flex: 1,
-      height: '100%',
-      minWidth: 0,
+      flexShrink: 1,
+      minWidth: s(32),
+      paddingHorizontal: 0,
       paddingVertical: 0,
     },
     field: {
-      marginTop: s(18),
+      marginBottom: s(12),
+    },
+    creditLine: {
+      backgroundColor: palette.accentSoft,
+      borderColor: palette.accent,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      marginBottom: s(12),
+      padding: s(13),
+    },
+    creditText: {
+      color: palette.accentDeep,
+      ...fonts.semiBold,
+      fontSize: s.font(13),
+      lineHeight: s.line(19),
+    },
+    creditLineOver: {
+      backgroundColor: palette.dangerSoft,
+      borderColor: palette.danger,
+    },
+    creditTextOver: {
+      color: palette.danger,
     },
     dateLine: {
       alignItems: 'center',
       flexDirection: 'row',
       gap: s(8),
-      marginTop: s(18),
     },
     dateText: {
       color: palette.muted,
       flex: 1,
-      ...fonts.medium,
-      fontSize: s.font(14),
+      ...fonts.regular,
+      fontSize: s.font(12),
     },
     preview: {
       alignItems: 'flex-start',
-      backgroundColor: palette.tealSoft,
-      borderRadius: radius.input,
+      backgroundColor: palette.surface,
+      borderColor: palette.border,
+      borderRadius: radius.card,
+      borderWidth: 1,
       flexDirection: 'row',
       gap: s(10),
-      marginTop: s(24),
-      paddingHorizontal: s(16),
-      paddingVertical: s(14),
+      marginTop: s(12),
+      padding: s(14),
     },
     previewText: {
-      color: palette.tealDark,
+      color: palette.text,
       flex: 1,
-      ...fonts.medium,
-      fontSize: s.font(14),
-      lineHeight: s.line(20),
+      ...fonts.regular,
+      fontSize: s.font(13),
+      lineHeight: s.line(19),
     },
     message: {
-      marginTop: s(16),
+      marginTop: s(12),
     },
-    spacer: {
-      flex: 1,
-      minHeight: s(24),
+    // Design .ft
+    footer: {
+      paddingHorizontal: s(20),
+      paddingTop: s(12),
     },
   });
 }

@@ -6,6 +6,7 @@ import {
   type ApiCustomer,
   type CustomerFilter,
   type CustomerListSummary,
+  type ShopCustomerCredit,
 } from '../api/customers';
 import { friendlyErrorMessage } from '../api/errors';
 import type { AvatarTone } from '../components/Avatar';
@@ -18,8 +19,19 @@ export type CustomerSummary = {
   /** E.164, "+91XXXXXXXXXX". */
   phone: string;
   email: string | null;
+  /** Uses the Kaapy app: entries reach them as a notification there. */
+  hasApp: boolean;
+  /** Kaapy credit left (paise), when loaded for one customer. null: no limit (no app). */
+  credit?: ShopCustomerCredit | null;
   /** Integer paise. Positive: owes the shop. Negative: advance. */
   balance: number;
+  /**
+   * What the shop shows (paise): what they owe the shop itself (Kaapy-paid
+   * udhaar the shop already withdrew is received), or the advance if negative.
+   */
+  shopBalance: number;
+  /** Kaapy-paid udhaar on this khata the shop already withdrew (paise). */
+  receivedFromKaapy: number;
   lastActivity: Date | null;
   tone: AvatarTone;
 };
@@ -33,10 +45,19 @@ export function toneFor(id: string): AvatarTone {
   return hash % 2 === 0 ? 'accent' : 'teal';
 }
 
+/** The balance a shop shows: an advance as is, otherwise only what is still due to the shop itself. */
+export function shopBalanceOf(balance: number, shopDue: number | undefined): number {
+  return balance < 0 || shopDue === undefined ? balance : shopDue;
+}
+
 export function toCustomerSummary(customer: ApiCustomer): CustomerSummary {
   return {
     balance: customer.balance,
+    credit: customer.credit,
+    receivedFromKaapy: customer.receivedFromKaapy ?? 0,
+    shopBalance: shopBalanceOf(customer.balance, customer.shopDue),
     email: customer.email ?? null,
+    hasApp: customer.hasApp === true,
     id: customer.id,
     lastActivity: customer.lastEntryAt ? new Date(customer.lastEntryAt) : null,
     name: customer.name,

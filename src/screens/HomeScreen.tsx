@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -13,8 +13,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { FadeIn, motion, ScalePressable } from '../animations/motion';
+import { PopOnChange } from '../animations/PopOnChange';
 import { Avatar } from '../components/Avatar';
-import { PlusIcon, SearchIcon } from '../components/icons';
+import { fetchKhataRequests, onKhataRequestsChanged } from '../api/khataRequests';
+import { ChevronRightIcon, SearchIcon, UserPlusIcon } from '../components/icons';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { useCustomers, type CustomerFilter, type CustomerSummary } from '../hooks/useCustomers';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
@@ -28,8 +31,6 @@ import { formatPaise } from '../utils/money';
 
 type Props = NativeStackScreenProps<CustomersStackParamList, 'Home'>;
 
-const FAB_HEIGHT = 52;
-const FAB_BOTTOM = 16;
 const SEARCH_DEBOUNCE_MS = 300;
 const SKELETON_ROWS = 6;
 
@@ -45,6 +46,22 @@ function dueSummary(withDues: number, total: number): string {
   return t('home.dueSummary', { count: total, withDues });
 }
 
+/** Khata requests waiting for this shop: checked whenever Home comes into view, and after one is answered. */
+function usePendingRequestCount(navigation: Props['navigation']): number {
+  const [count, setCount] = useState(0);
+  const load = useCallback(() => {
+    fetchKhataRequests()
+      .then((list) => setCount(list.pendingCount))
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    load();
+    return navigation.addListener('focus', load);
+  }, [load, navigation]);
+  useEffect(() => onKhataRequestsChanged(load), [load]);
+  return count;
+}
+
 export function HomeScreen({ navigation }: Props) {
   const { s } = useScale();
   const styles = createStyles(s);
@@ -56,26 +73,29 @@ export function HomeScreen({ navigation }: Props) {
   const list = useCustomers({ filter, search });
   const { customers, summary, status } = list;
 
+  const pendingRequests = usePendingRequestCount(navigation);
+
   const isFiltered = search.length > 0 || filter !== 'all';
   const openLedger = (customerId: string) => navigation.navigate('Ledger', { customerId });
-  const addCustomer = () => navigation.navigate('AddCustomer');
 
   function renderCustomer({ item, index }: { item: CustomerSummary; index: number }) {
     const isLast = index === customers.length - 1;
     const activity = item.lastActivity ? relativeDayShort(item.lastActivity) : t('home.noEntries');
     const rowLabel =
-      item.balance > 0
-        ? t('home.rowDue', { amount: formatPaise(item.balance), name: item.name })
-        : item.balance < 0
-          ? t('home.rowAdvance', { amount: formatPaise(item.balance), name: item.name })
+      item.shopBalance > 0
+        ? t('home.rowDue', { amount: formatPaise(item.shopBalance), name: item.name })
+        : item.shopBalance < 0
+          ? t('home.rowAdvance', { amount: formatPaise(item.shopBalance), name: item.name })
           : t('home.rowSettled', { name: item.name });
 
     return (
-      <Pressable
+      <FadeIn delay={Math.min(index, 8) * motion.stagger} distance={12}>
+      <ScalePressable
         accessibilityHint={t('home.openKhata')}
         accessibilityLabel={rowLabel}
         accessibilityRole="button"
         onPress={() => openLedger(item.id)}
+        scaleTo={0.98}
         style={({ pressed }) => [styles.row, !isLast && styles.rowDivider, pressed && styles.pressed]}
       >
         <Avatar name={item.name} tone={item.tone} />
@@ -85,39 +105,65 @@ export function HomeScreen({ navigation }: Props) {
           </Text>
           <Text style={styles.rowDate}>{activity}</Text>
         </View>
-        {item.balance === 0 ? (
+        {item.shopBalance === 0 ? (
           <Text style={styles.settled}>{t('home.settled')}</Text>
         ) : (
           <View style={styles.rowAmountColumn}>
-            <Text style={[styles.rowAmount, item.balance < 0 && styles.rowAmountAdvance]}>
-              {formatPaise(item.balance)}
+            <Text style={[styles.rowAmount, item.shopBalance < 0 && styles.rowAmountAdvance]}>
+              {formatPaise(item.shopBalance)}
             </Text>
-            <Text style={styles.rowMeta}>{item.balance > 0 ? t('home.due') : t('home.advance')}</Text>
+            <Text style={styles.rowMeta}>{item.shopBalance > 0 ? t('home.due') : t('home.advance')}</Text>
           </View>
         )}
-      </Pressable>
+      </ScalePressable>
+      </FadeIn>
     );
   }
 
   const header = (
     <View>
-      <View style={styles.titleBlock}>
-        <Text style={styles.eyebrow}>{t('home.eyebrow')}</Text>
-        <Text accessibilityRole="header" numberOfLines={1} style={styles.shopName}>
-          {shopName}
-        </Text>
-      </View>
+      <FadeIn distance={12} style={styles.bar}>
+        <Avatar name={shopName} tone="solid" />
+        <View style={styles.barCopy}>
+          <Text accessibilityRole="header" numberOfLines={1} style={styles.shopName}>
+            {shopName}
+          </Text>
+          <Text style={styles.eyebrow}>{t('home.eyebrow')}</Text>
+        </View>
+      </FadeIn>
 
-      <View accessible style={styles.totalCard}>
-        <Text style={styles.totalLabel}>{t('home.totalDue')}</Text>
+      {pendingRequests > 0 ? (
+        <FadeIn distance={12}>
+        <ScalePressable
+          accessibilityRole="button"
+          onPress={() => navigation.navigate('KhataRequests')}
+          scaleTo={0.98}
+          style={({ pressed }) => [styles.requestsBanner, pressed && styles.pressed]}
+        >
+          <View style={styles.requestsIcon}>
+            <UserPlusIcon color={palette.onAccent} size={s(20)} />
+          </View>
+          <Text style={styles.requestsText}>{t('home.khataRequests', { count: pendingRequests })}</Text>
+          <ChevronRightIcon color={palette.accent} size={s(18)} />
+        </ScalePressable>
+        </FadeIn>
+      ) : null}
+
+      <FadeIn delay={motion.stagger} from="scale">
+      <View accessible style={styles.hero}>
+        <Text style={styles.heroLabel}>{t('home.totalDue')}</Text>
         {summary ? (
           <>
-            <Text adjustsFontSizeToFit numberOfLines={1} style={styles.totalAmount}>
-              {formatPaise(summary.totalDue)}
-            </Text>
-            <Text style={styles.totalLabel}>
-              {dueSummary(summary.customersWithDue, summary.totalCustomers)}
-            </Text>
+            <PopOnChange style={styles.heroAmountWrap} value={summary.totalDue}>
+              <Text adjustsFontSizeToFit numberOfLines={1} style={styles.heroAmount}>
+                {formatPaise(summary.totalDue)}
+              </Text>
+            </PopOnChange>
+            <View style={styles.pill}>
+              <Text style={styles.pillText}>
+                {dueSummary(summary.customersWithDue, summary.totalCustomers)}
+              </Text>
+            </View>
           </>
         ) : (
           <>
@@ -126,7 +172,9 @@ export function HomeScreen({ navigation }: Props) {
           </>
         )}
       </View>
+      </FadeIn>
 
+      <FadeIn delay={motion.stagger * 2} distance={12}>
       <View style={styles.search}>
         <SearchIcon color={palette.muted} size={s(20)} />
         <TextInput
@@ -141,7 +189,9 @@ export function HomeScreen({ navigation }: Props) {
           value={query}
         />
       </View>
+      </FadeIn>
 
+      <FadeIn delay={motion.stagger * 3} distance={12}>
       <View accessibilityRole="tablist" style={styles.chips}>
         {FILTERS.map((option) => {
           const isActive = option.value === filter;
@@ -152,7 +202,7 @@ export function HomeScreen({ navigation }: Props) {
               accessibilityRole="tab"
               accessibilityState={{ selected: isActive }}
               onPress={() => setFilter(option.value)}
-              style={[styles.chip, isActive && styles.chipActive]}
+              style={({ pressed }) => [styles.chip, isActive && styles.chipActive, pressed && styles.pressed]}
             >
               <Text
                 adjustsFontSizeToFit
@@ -165,6 +215,7 @@ export function HomeScreen({ navigation }: Props) {
           );
         })}
       </View>
+      </FadeIn>
     </View>
   );
 
@@ -202,7 +253,6 @@ export function HomeScreen({ navigation }: Props) {
       <View style={styles.state}>
         <Text style={styles.stateTitle}>{t('home.emptyTitle')}</Text>
         <Text style={styles.stateText}>{t('home.emptyText')}</Text>
-        <PrimaryButton label={t('home.addCustomer')} onPress={addCustomer} style={styles.stateButton} />
       </View>
     );
   }
@@ -239,17 +289,6 @@ export function HomeScreen({ navigation }: Props) {
         showsVerticalScrollIndicator={false}
       />
 
-      <Pressable
-        accessibilityLabel={t('home.addCustomer')}
-        accessibilityRole="button"
-        onPress={addCustomer}
-        style={({ pressed }) => [styles.fab, pressed && styles.pressed]}
-      >
-        <PlusIcon color={palette.onAccent} size={s(20)} strokeWidth={2.4} />
-        <Text adjustsFontSizeToFit minimumFontScale={0.7} numberOfLines={1} style={styles.fabLabel}>
-          {t('home.addCustomer')}
-        </Text>
-      </Pressable>
     </SafeAreaView>
   );
 }
@@ -262,52 +301,103 @@ function createStyles(s: Scale) {
     },
     listContent: {
       flexGrow: 1,
-      paddingBottom: s(FAB_BOTTOM + FAB_HEIGHT + 24),
+      paddingBottom: s(24),
       paddingHorizontal: s(20),
-      paddingTop: s(24),
     },
-    titleBlock: {
-      minHeight: s(48),
-      justifyContent: 'center',
+    // Design .bar: shop avatar, then the shop name (20px bold) with a muted line under it.
+    bar: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: s(10),
+      minHeight: s(46),
+      paddingBottom: s(12),
+      paddingTop: s(8),
     },
-    eyebrow: {
-      color: palette.muted,
-      ...fonts.medium,
-      fontSize: s.font(13),
+    barCopy: {
+      flex: 1,
     },
     shopName: {
       color: palette.text,
-      ...fonts.extraBold,
-      fontSize: s.font(22),
-      letterSpacing: -0.3,
+      ...fonts.bold,
+      fontSize: s.font(20),
+      lineHeight: s.line(26),
     },
-    totalCard: {
+    eyebrow: {
+      color: palette.muted,
+      ...fonts.regular,
+      fontSize: s.font(12),
+    },
+    // Design .cash: green tint card with a green border.
+    requestsBanner: {
+      alignItems: 'center',
+      backgroundColor: palette.accentSoft,
+      borderColor: palette.accent,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      flexDirection: 'row',
+      gap: s(12),
+      marginBottom: s(12),
+      padding: s(13),
+    },
+    requestsIcon: {
+      alignItems: 'center',
+      backgroundColor: palette.accent,
+      borderRadius: s(18),
+      height: s(36),
+      justifyContent: 'center',
+      width: s(36),
+    },
+    requestsText: {
+      color: palette.accent,
+      flex: 1,
+      ...fonts.bold,
+      fontSize: s.font(15),
+      lineHeight: s.line(21),
+    },
+    hero: {
+      alignItems: 'flex-start',
       backgroundColor: palette.accent,
       borderRadius: radius.hero,
-      gap: s(4),
-      marginTop: s(16),
-      padding: s(20),
+      marginBottom: s(12),
+      padding: s(18),
     },
-    totalLabel: {
+    heroLabel: {
       color: palette.onAccent,
       ...fonts.medium,
       fontSize: s.font(14),
+      opacity: 0.85,
     },
-    totalAmount: {
+    heroAmountWrap: {
+      alignSelf: 'stretch',
+    },
+    heroAmount: {
+      alignSelf: 'stretch',
       color: palette.onAccent,
       ...fonts.extraBold,
       fontSize: s.font(38),
-      letterSpacing: -1,
+      marginBottom: s(8),
+      marginTop: s(2),
+    },
+    pill: {
+      backgroundColor: 'rgba(255,255,255,0.16)',
+      borderRadius: radius.pill,
+      paddingHorizontal: s(10),
+      paddingVertical: s(5),
+    },
+    pillText: {
+      color: palette.onAccent,
+      ...fonts.medium,
+      fontSize: s.font(12),
     },
     search: {
       alignItems: 'center',
       backgroundColor: palette.surface,
       borderColor: palette.border,
       borderRadius: radius.input,
-      borderWidth: 1.5,
+      borderWidth: 1,
       flexDirection: 'row',
       gap: s(10),
-      marginTop: s(16),
+      marginBottom: s(12),
       minHeight: s.line(48),
       paddingHorizontal: s(14),
     },
@@ -315,46 +405,43 @@ function createStyles(s: Scale) {
       color: palette.text,
       flex: 1,
       ...fonts.regular,
-      fontSize: s.font(16),
+      fontSize: s.font(15),
       alignSelf: 'stretch',
       paddingVertical: s(6),
     },
     chips: {
       flexDirection: 'row',
       gap: s(8),
-      marginBottom: s(8),
-      marginTop: s(12),
+      marginBottom: s(6),
     },
     chip: {
       alignItems: 'center',
       backgroundColor: palette.surface,
       borderColor: palette.border,
-      borderRadius: s(18),
-      borderWidth: 1.5,
+      borderRadius: radius.pill,
+      borderWidth: 1,
       justifyContent: 'center',
-      minHeight: s(36),
-      paddingHorizontal: s(16),
-      paddingVertical: s(4),
+      paddingHorizontal: s(14),
+      paddingVertical: s(7),
     },
     chipActive: {
       backgroundColor: palette.accentSoft,
       borderColor: palette.accent,
     },
     chipLabel: {
-      color: palette.muted,
+      color: palette.text,
       ...fonts.semiBold,
-      fontSize: s.font(14),
+      fontSize: s.font(13),
     },
     chipLabelActive: {
       color: palette.accent,
-      ...fonts.bold,
     },
+    // Design .r: avatar, name and a muted line, amount on the right.
     row: {
       alignItems: 'center',
       flexDirection: 'row',
       gap: s(12),
-      minHeight: s(64),
-      paddingVertical: s(6),
+      paddingVertical: s(12),
     },
     rowDivider: {
       borderBottomColor: palette.border,
@@ -369,13 +456,13 @@ function createStyles(s: Scale) {
     },
     rowName: {
       color: palette.text,
-      ...fonts.bold,
-      fontSize: s.font(16),
+      ...fonts.semiBold,
+      fontSize: s.font(15),
     },
     rowDate: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(13),
+      fontSize: s.font(12),
     },
     rowMeta: {
       color: palette.muted,
@@ -387,9 +474,9 @@ function createStyles(s: Scale) {
       gap: s(2),
     },
     rowAmount: {
-      color: palette.accent,
-      ...fonts.extraBold,
-      fontSize: s.font(17),
+      color: palette.due,
+      ...fonts.bold,
+      fontSize: s.font(15),
     },
     rowAmountAdvance: {
       color: palette.teal,
@@ -411,18 +498,20 @@ function createStyles(s: Scale) {
       backgroundColor: 'rgba(255,255,255,0.25)',
     },
     skeletonAmount: {
-      height: s(36),
-      marginVertical: s(4),
+      height: s(38),
+      marginBottom: s(8),
+      marginTop: s(2),
       width: '55%',
     },
     skeletonLine: {
+      height: s(22),
       width: '45%',
     },
     skeletonCircle: {
       backgroundColor: palette.track,
-      borderRadius: s(21),
-      height: s(42),
-      width: s(42),
+      borderRadius: s(20),
+      height: s(40),
+      width: s(40),
     },
     skeletonName: {
       width: '60%',
@@ -447,8 +536,8 @@ function createStyles(s: Scale) {
     stateText: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(15),
-      lineHeight: s.line(22),
+      fontSize: s.font(14),
+      lineHeight: s.line(21),
       paddingVertical: s(8),
       textAlign: 'center',
     },
@@ -460,35 +549,10 @@ function createStyles(s: Scale) {
       paddingVertical: s(16),
     },
     footerError: {
-      color: palette.accent,
+      color: palette.danger,
       ...fonts.semiBold,
       fontSize: s.font(14),
       textAlign: 'center',
-    },
-    fab: {
-      alignItems: 'center',
-      backgroundColor: palette.text,
-      borderRadius: s(FAB_HEIGHT) / 2,
-      bottom: s(FAB_BOTTOM),
-      elevation: 6,
-      flexDirection: 'row',
-      gap: s(8),
-      maxWidth: '80%',
-      minHeight: s(FAB_HEIGHT),
-      paddingHorizontal: s(20),
-      paddingVertical: s(8),
-      position: 'absolute',
-      right: s(20),
-      shadowColor: palette.text,
-      shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: 0.25,
-      shadowRadius: 8,
-    },
-    fabLabel: {
-      color: palette.onAccent,
-      flexShrink: 1,
-      ...fonts.bold,
-      fontSize: s.font(16),
     },
   });
 }

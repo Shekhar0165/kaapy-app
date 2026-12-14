@@ -117,3 +117,9 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+// Firebase (customer sign-in and push notifications). Until
+// android/app/google-services.json is added the app builds and runs with both off.
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+}

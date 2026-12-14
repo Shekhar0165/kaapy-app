@@ -504,24 +504,24 @@ function LocationIssueActions({
 
 function createStyles(s: Scale) {
   return StyleSheet.create({
+    // Design board .card stack: 12 apart, right under the .pp subtitle.
     options: {
       gap: s(12),
-      marginTop: s(28),
     },
     issue: {
-      gap: s(12),
-      marginTop: s(20),
+      gap: s(10),
+      marginTop: s(12),
     },
     notes: {
       gap: s(10),
-      marginTop: s(20),
+      marginBottom: s(14),
     },
+    // Design board .f fields: 12 apart.
     form: {
-      gap: s(18),
-      marginTop: s(20),
+      gap: s(12),
     },
     message: {
-      marginTop: s(20),
+      marginTop: s(12),
     },
     skip: {
       alignItems: 'center',
@@ -531,7 +531,7 @@ function createStyles(s: Scale) {
     skipText: {
       color: palette.muted,
       ...fonts.bold,
-      fontSize: s.font(16),
+      fontSize: s.font(15),
     },
     pressed: {
       opacity: 0.7,

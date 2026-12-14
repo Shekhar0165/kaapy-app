@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">kaapyapp</string>
+    <string name="ledger_channel_name">Khata updates</string>
+    <string name="ledger_channel_description">When a shop adds an entry to your khata</string>
 </resources>

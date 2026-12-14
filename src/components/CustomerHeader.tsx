@@ -14,23 +14,24 @@ type Props = {
   onBack: () => void;
 };
 
-/** Back arrow, avatar, customer name and a muted second line. */
+/** Green and gold top bar for one customer: round back button, avatar, name (20px bold) and muted lines under it. */
 export function CustomerHeader({ name, subtitle, detail, tone, onBack }: Props) {
   const { s } = useScale();
+  const subStyle = [styles.subtitle, fonts.regular, { fontSize: s.font(12), lineHeight: s.line(16) }];
 
   return (
-    <View style={[styles.row, { gap: s(8), minHeight: s(56) }]}>
+    <View style={[styles.row, { gap: s(10), minHeight: s(46), paddingBottom: s(12), paddingTop: s(8) }]}>
       <BackButton onPress={onBack} />
       <Avatar name={name} tone={tone} />
-      <View style={[styles.copy, { gap: s(1) }]}>
-        <Text accessibilityRole="header" numberOfLines={1} style={[styles.name, fonts.extraBold, { fontSize: s.font(18), lineHeight: s.line(24) }]}>
+      <View style={styles.copy}>
+        <Text accessibilityRole="header" numberOfLines={1} style={[styles.name, fonts.bold, { fontSize: s.font(20), lineHeight: s.line(26) }]}>
           {name}
         </Text>
-        <Text numberOfLines={1} style={[styles.subtitle, fonts.regular, { fontSize: s.font(13) }]}>
+        <Text numberOfLines={1} style={subStyle}>
           {subtitle}
         </Text>
         {detail ? (
-          <Text numberOfLines={1} style={[styles.subtitle, fonts.regular, { fontSize: s.font(13) }]}>
+          <Text numberOfLines={1} style={subStyle}>
             {detail}
           </Text>
         ) : null}

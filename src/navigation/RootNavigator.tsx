@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 
+import { BrandLoader } from '../animations/AppIntro';
 import { useAuth } from '../auth';
 import { CustomTabBar } from '../components/CustomTabBar';
-import { SimPickerHost } from '../components/SimPickerHost';
-import { AddCustomerScreen } from '../screens/AddCustomerScreen';
 import { AddEntryScreen } from '../screens/AddEntryScreen';
 import { BalanceScreen } from '../screens/BalanceScreen';
 import { ChangePasswordScreen } from '../screens/ChangePasswordScreen';
-import { ContactPickerScreen } from '../screens/ContactPickerScreen';
 import { EditShopScreen } from '../screens/EditShopScreen';
 import { ForgotPasswordScreen } from '../screens/ForgotPasswordScreen';
 import { HomeScreen } from '../screens/HomeScreen';
@@ -27,8 +25,11 @@ import {
 } from '../screens/ShopAddressScreen';
 import { VerifyGmailScreen } from '../screens/VerifyGmailScreen';
 import { WelcomeScreen } from '../screens/WelcomeScreen';
-import { isPermissionsIntroDone } from '../services/permissions';
-import { SmsNotifierRunner } from '../services/SmsNotifierRunner';
+import { useCustomerSession } from '../customer/CustomerSession';
+import { CustomerLoginScreen } from '../screens/customer/CustomerLoginScreen';
+import { CustomerRegisterScreen } from '../screens/customer/CustomerRegisterScreen';
+import { RoleSelectScreen } from '../screens/RoleSelectScreen';
+import { CustomerNavigator } from './CustomerNavigator';
 import { ShopProvider, useShop } from '../shop/ShopProvider';
 import { palette } from '../theme/theme';
 import type {
@@ -40,6 +41,11 @@ import type {
 import { LanguagePickerScreen, LanguageSelectScreen } from '../screens/LanguageScreens';
 import { LicensesScreen } from '../screens/LicensesScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
+import { KhataRequestsScreen } from '../screens/KhataRequestsScreen';
+import { ShopQrScreen } from '../screens/ShopQrScreen';
+import { HistoryScreen } from '../screens/HistoryScreen';
+import { BankAccountScreen } from '../screens/BankAccountScreen';
+import { WithdrawScreen } from '../screens/WithdrawScreen';
 import { isEnabledLanguage } from '../i18n/languages';
 import { applyLanguage, initLanguage, isLanguageChosen } from '../i18n/useLanguage';
 import { initTextSize } from '../theme/textSize';
@@ -49,8 +55,12 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 const CustomersStack = createNativeStackNavigator<CustomersStackParamList>();
 const ProfileStack = createNativeStackNavigator<ProfileStackParamList>();
 
+// Screens slide in from the right (native, so it costs no JS frames); back swipes follow the finger.
 const stackOptions = {
+  animation: 'slide_from_right',
+  animationDuration: 280,
   contentStyle: { backgroundColor: palette.background },
+  fullScreenGestureEnabled: true,
   headerShown: false,
 } as const;
 
@@ -62,11 +72,7 @@ function CustomersNavigator() {
   return (
     <CustomersStack.Navigator screenOptions={stackOptions}>
       <CustomersStack.Screen name="Home" component={HomeScreen} />
-      <CustomersStack.Screen name="AddCustomer" component={AddCustomerScreen} />
-      <CustomersStack.Screen
-        name="ContactPicker"
-        component={ContactPickerScreen}
-      />
+      <CustomersStack.Screen name="KhataRequests" component={KhataRequestsScreen} />
       <CustomersStack.Screen name="Ledger" component={LedgerScreen} />
       <CustomersStack.Screen name="AddEntry" component={AddEntryScreen} />
     </CustomersStack.Navigator>
@@ -84,6 +90,9 @@ function ProfileNavigator() {
         component={ChangePasswordScreen}
       />
       <ProfileStack.Screen name="Settings" component={SettingsScreen} />
+      <ProfileStack.Screen name="ShopQr" component={ShopQrScreen} />
+      <ProfileStack.Screen name="BankAccount" component={BankAccountScreen} />
+      <ProfileStack.Screen name="Withdraw" component={WithdrawScreen} />
       <ProfileStack.Screen name="SettingsLanguage" component={LanguagePickerScreen} />
       <ProfileStack.Screen name="Licenses" component={LicensesScreen} />
     </ProfileStack.Navigator>
@@ -92,29 +101,26 @@ function ProfileNavigator() {
 
 function MainTabs() {
   return (
-    <>
-      <SmsNotifierRunner />
-      <SimPickerHost />
-      <Tab.Navigator
-        screenOptions={{
-          animation: 'fade',
-          headerShown: false,
-          sceneStyle: { backgroundColor: palette.background },
-        }}
-        tabBar={renderCustomTabBar}
-      >
-        <Tab.Screen name="Customers" component={CustomersNavigator} />
-        <Tab.Screen name="Balance" component={BalanceScreen} />
-        <Tab.Screen name="Profile" component={ProfileNavigator} />
-      </Tab.Navigator>
-    </>
+    <Tab.Navigator
+      screenOptions={{
+        animation: 'shift',
+        headerShown: false,
+        sceneStyle: { backgroundColor: palette.background },
+      }}
+      tabBar={renderCustomTabBar}
+    >
+      <Tab.Screen name="Customers" component={CustomersNavigator} />
+      <Tab.Screen name="Balance" component={BalanceScreen} />
+      <Tab.Screen name="History" component={HistoryScreen} />
+      <Tab.Screen name="Profile" component={ProfileNavigator} />
+    </Tab.Navigator>
   );
 }
 
 function Loading() {
   return (
     <View style={styles.loading}>
-      <ActivityIndicator color={palette.accent} size="large" />
+      <BrandLoader />
     </View>
   );
 }
@@ -160,31 +166,32 @@ function useRestoreShopLanguage(serverLanguage: string | undefined) {
   }, [serverLanguage]);
 }
 
+/** Shops, once per phone: why each permission is needed, then on to Register or Login. */
+function PermissionsIntroRoute({ navigation, route }: NativeStackScreenProps<RootStackParamList, 'PermissionsIntro'>) {
+  const { next } = route.params;
+  const done = useCallback(() => navigation.replace(next), [navigation, next]);
+  return <PermissionsIntroScreen onDone={done} />;
+}
+
 export function RootNavigator() {
   const { status } = useAuth();
-  const [isIntroDone, setIsIntroDone] = useState<boolean | null>(null);
+  const customer = useCustomerSession();
   const [isLanguageDone, setIsLanguageDone] = useState<boolean | null>(null);
 
   useEffect(() => {
     // Saved (or the phone's) language and text size are applied before anything shows.
-    Promise.all([isPermissionsIntroDone(), initLanguage(), initTextSize()]).then(([introDone, language]) => {
-      setIsIntroDone(introDone);
-      setIsLanguageDone(language.chosen);
-    });
+    Promise.all([initLanguage(), initTextSize()]).then(([language]) => setIsLanguageDone(language.chosen));
   }, []);
 
-  const finishIntro = useCallback(() => setIsIntroDone(true), []);
-  const renderIntro = useCallback(
-    () => <PermissionsIntroScreen onDone={finishIntro} />,
-    [finishIntro],
-  );
   const finishLanguage = useCallback(() => setIsLanguageDone(true), []);
   const renderLanguage = useCallback(
     () => <LanguageSelectScreen onDone={finishLanguage} />,
     [finishLanguage],
   );
 
-  if (status === 'loading' || isIntroDone === null || isLanguageDone === null) return <Loading />;
+  if (status === 'loading' || customer.status === 'loading' || isLanguageDone === null) {
+    return <Loading />;
+  }
 
   if (status === 'authenticated') {
     return (
@@ -194,19 +201,25 @@ export function RootNavigator() {
     );
   }
 
+  if (customer.status === 'authenticated') {
+    return <CustomerNavigator />;
+  }
+
+  // Signed out: Welcome has only Create account and Log in; the next screen asks
+  // shop or customer, then that account's sign-up or log-in screens.
   return (
     <Stack.Navigator screenOptions={stackOptions}>
-      {/* Fresh install: language first, then why each permission is needed, then Welcome. */}
       {isLanguageDone ? null : <Stack.Screen name="LanguageSelect">{renderLanguage}</Stack.Screen>}
-      {isIntroDone ? null : (
-        <Stack.Screen name="PermissionsIntro">{renderIntro}</Stack.Screen>
-      )}
       <Stack.Screen name="Welcome" component={WelcomeScreen} />
+      <Stack.Screen name="RoleSelect" component={RoleSelectScreen} />
+      <Stack.Screen name="PermissionsIntro" component={PermissionsIntroRoute} />
+      <Stack.Screen name="Register" component={RegisterScreen} />
       <Stack.Screen name="Login" component={LoginScreen} />
+      <Stack.Screen name="VerifyGmail" component={VerifyGmailScreen} />
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
       <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
-      <Stack.Screen name="Register" component={RegisterScreen} />
-      <Stack.Screen name="VerifyGmail" component={VerifyGmailScreen} />
+      <Stack.Screen name="CustomerRegister" component={CustomerRegisterScreen} />
+      <Stack.Screen name="CustomerLogin" component={CustomerLoginScreen} />
       <Stack.Screen name="LanguagePicker" component={LanguagePickerScreen} />
     </Stack.Navigator>
   );

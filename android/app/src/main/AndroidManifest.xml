@@ -4,18 +4,33 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <!-- Ledger notifications are sent from the owner's own SIM (restricted on Google Play). -->
-    <uses-permission android:name="android.permission.SEND_SMS" />
-    <!-- Lists the active SIMs so the owner can pick which one sends customer SMS. -->
-    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Customers get khata updates as push notifications (Android 13+ asks for this). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Firebase Cloud Messaging holds a short wake lock while it delivers a push. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Customers scan a shop's QR code to ask for a khata. Asked only when they open the scanner. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Phones without a camera can still install Kaapy (they ask from the shop's page instead). -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- react-native-camera-kit adds these for saving photos; Kaapy only scans QR codes. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
+    <!-- Kaapy never sends or reads SMS (customers get push notifications or email from the
+         server; phone sign-in codes are sent by Firebase). These are
+         Google Play restricted permissions: keep any library from adding them back. -->
+    <uses-permission android:name="android.permission.SEND_SMS" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_SMS" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECEIVE_MMS" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_SMS" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
     <!-- react-native-nitro-geolocation adds background-location pieces; Kaapy only reads
          location once in the foreground, so strip them (they also crash on boot on Android 7). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" tools:node="remove" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove" />
 
     <application
       android:name=".MainApplication"
@@ -38,6 +53,11 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
       </activity>
+      <!-- Pushes arrive on the "ledger" channel, created in MainApplication. -->
+      <meta-data
+        android:name="com.google.firebase.messaging.default_notification_channel_id"
+        android:value="ledger"
+        tools:replace="android:value" />
       <!-- Background location components from react-native-nitro-geolocation (unused). -->
       <service android:name="com.margelo.nitro.nitrogeolocation.background.NitroBackgroundLocationService" tools:node="remove" />
       <service android:name="com.margelo.nitro.nitrogeolocation.background.NitroBackgroundHeadlessTaskService" tools:node="remove" />

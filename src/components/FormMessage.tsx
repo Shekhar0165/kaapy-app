@@ -21,7 +21,7 @@ export function FormMessage({ message, tone = 'error', style }: Props) {
       style={[
         styles.box,
         {
-          backgroundColor: isError ? palette.accentSoft : palette.tealSoft,
+          backgroundColor: isError ? palette.dangerSoft : palette.tealSoft,
           paddingHorizontal: s(14),
           paddingVertical: s(12),
         },
@@ -32,7 +32,7 @@ export function FormMessage({ message, tone = 'error', style }: Props) {
         style={[
           styles.text,
           fonts.semiBold,
-          { color: isError ? palette.accent : palette.tealDark, fontSize: s.font(14), lineHeight: s.line(20) },
+          { color: isError ? palette.danger : palette.tealDark, fontSize: s.font(14), lineHeight: s.line(20) },
         ]}
       >
         {message}

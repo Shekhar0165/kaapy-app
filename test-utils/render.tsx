@@ -6,7 +6,9 @@ import { AxiosError, AxiosHeaders } from 'axios';
 
 import { AuthProvider } from '../src/auth';
 import { ToastProvider } from '../src/components/Toast';
+import { CustomerSessionProvider } from '../src/customer/CustomerSession';
 import { ShopProvider } from '../src/shop/ShopProvider';
+import { mountedTrees } from './mounted';
 
 const metrics = {
   frame: { height: 844, width: 390, x: 0, y: 0 },
@@ -27,6 +29,7 @@ export function apiError(status: number, data: object): AxiosError {
 
 export function makeNavigation() {
   return {
+    addListener: jest.fn(() => () => undefined),
     canGoBack: () => true,
     goBack: jest.fn(),
     navigate: jest.fn(),
@@ -42,12 +45,15 @@ export async function render(element: React.ReactElement, { withShop = true } = 
   await ReactTestRenderer.act(async () => {
     renderer = ReactTestRenderer.create(
       <AuthProvider>
-        <SafeAreaProvider initialMetrics={metrics}>
-          <ToastProvider>{withShop ? <ShopProvider>{element}</ShopProvider> : element}</ToastProvider>
-        </SafeAreaProvider>
+        <CustomerSessionProvider>
+          <SafeAreaProvider initialMetrics={metrics}>
+            <ToastProvider>{withShop ? <ShopProvider>{element}</ShopProvider> : element}</ToastProvider>
+          </SafeAreaProvider>
+        </CustomerSessionProvider>
       </AuthProvider>,
     );
   });
+  mountedTrees.add(renderer);
 
   const root = renderer.root;
   // Match by props: Pressable/TextInput component types aren't stable under the test renderer.
@@ -63,13 +69,35 @@ export async function render(element: React.ReactElement, { withShop = true } = 
 
   return {
     root,
+    /** Unmounts the tree so timers (toasts, countdowns) can't fire after the test. */
+    unmount: async () => {
+      if (!mountedTrees.delete(renderer)) return;
+      await ReactTestRenderer.act(async () => {
+        renderer.unmount();
+      });
+    },
+    /** Presses an inline text link (e.g. a FooterLink) by its text. */
+    pressLink: async (text: string) => {
+      const [link] = root.findAll(
+        (node) =>
+          node.props.accessibilityRole === 'link' &&
+          typeof node.props.onPress === 'function' &&
+          [node.props.children].flat(Infinity).join('') === text,
+      );
+      if (!link) throw new Error(`No link with text "${text}"`);
+      await ReactTestRenderer.act(async () => {
+        link.props.onPress();
+      });
+    },
     rerender: async (next: React.ReactElement) => {
       await ReactTestRenderer.act(async () => {
         renderer.update(
           <AuthProvider>
-            <SafeAreaProvider initialMetrics={metrics}>
-              <ToastProvider>{withShop ? <ShopProvider>{next}</ShopProvider> : next}</ToastProvider>
-            </SafeAreaProvider>
+            <CustomerSessionProvider>
+              <SafeAreaProvider initialMetrics={metrics}>
+                <ToastProvider>{withShop ? <ShopProvider>{next}</ShopProvider> : next}</ToastProvider>
+              </SafeAreaProvider>
+            </CustomerSessionProvider>
           </AuthProvider>,
         );
       });

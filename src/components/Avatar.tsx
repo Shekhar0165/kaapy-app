@@ -4,11 +4,13 @@ import { fonts, palette } from '../theme/theme';
 import { useScale } from '../theme/useScale';
 import { initialOf } from '../utils/grapheme';
 
-export type AvatarTone = 'accent' | 'teal';
+/** accent / teal: green letter on the green tint (design .av); solid: white letter on the brand green (the shop's own avatar). */
+export type AvatarTone = 'accent' | 'teal' | 'solid';
 
 const TONES: Record<AvatarTone, { background: string; color: string }> = {
   accent: { background: palette.accentSoft, color: palette.accent },
   teal: { background: palette.tealSoft, color: palette.teal },
+  solid: { background: palette.accent, color: palette.onAccent },
 };
 
 type Props = {
@@ -18,7 +20,7 @@ type Props = {
   fontSize?: number;
 };
 
-export function Avatar({ name, tone = 'accent', size = 42, fontSize = 17 }: Props) {
+export function Avatar({ name, tone = 'accent', size = 40, fontSize = 18 }: Props) {
   const { s } = useScale();
   const colors = TONES[tone];
   const scaledSize = s(size);

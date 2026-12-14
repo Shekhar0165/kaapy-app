@@ -78,6 +78,11 @@ export function LoginScreen({ navigation }: Props) {
       const idToken = await signInWithGoogle();
       await loginWithGoogle(idToken);
     } catch (error) {
+      if (axios.isAxiosError(error)) {
+        // Never the server's English text.
+        setErrorMessage(t('login.googleFailed'));
+        return;
+      }
       setErrorMessage(error instanceof Error && error.message ? error.message : t('login.googleFailed'));
     } finally {
       setIsSubmitting(false);
@@ -87,11 +92,33 @@ export function LoginScreen({ navigation }: Props) {
   return (
     <FormScreen
       footer={
-        <FooterLink
-          action={t('login.createAccount')}
-          onPress={() => navigation.navigate('Register')}
-          prompt={t('login.newHere')}
-        />
+        // Design board .ft: Log in, then Continue with Google under it.
+        <View style={styles.actions}>
+          <PrimaryButton
+            disabled={isSubmitting}
+            label={isSubmitting ? t('login.submitting') : t('login.submit')}
+            onPress={handleLogin}
+          />
+          <View style={styles.dividerRow}>
+            <View style={styles.divider} />
+            <Text style={styles.dividerLabel}>{t('common.or')}</Text>
+            <View style={styles.divider} />
+          </View>
+          <SecondaryButton
+            disabled={isSubmitting}
+            fontSize={16}
+            icon={<GoogleLogo size={s(20)} />}
+            label={t('login.google')}
+            onPress={handleGoogleLogin}
+          />
+          <View style={styles.footerLink}>
+            <FooterLink
+              action={t('login.createAccount')}
+              onPress={() => navigation.navigate('Register')}
+              prompt={t('login.newHere')}
+            />
+          </View>
+        </View>
       }
       onBack={navigation.canGoBack() ? navigation.goBack : undefined}
       subtitle={t('login.subtitle')}
@@ -131,58 +158,38 @@ export function LoginScreen({ navigation }: Props) {
       </View>
 
       {errorMessage ? <FormMessage message={errorMessage} style={styles.message} /> : null}
-
-      <PrimaryButton
-        disabled={isSubmitting}
-        label={isSubmitting ? t('login.submitting') : t('login.submit')}
-        onPress={handleLogin}
-        style={styles.loginButton}
-      />
-
-      <View style={styles.dividerRow}>
-        <View style={styles.divider} />
-        <Text style={styles.dividerLabel}>{t('common.or')}</Text>
-        <View style={styles.divider} />
-      </View>
-
-      <SecondaryButton
-        disabled={isSubmitting}
-        fontSize={16}
-        icon={<GoogleLogo size={s(20)} />}
-        label={t('login.google')}
-        onPress={handleGoogleLogin}
-      />
     </FormScreen>
   );
 }
 
 function createStyles(s: Scale) {
   return StyleSheet.create({
+    // Design board .f fields: 12 apart.
     form: {
-      gap: s(18),
-      marginTop: s(32),
+      gap: s(12),
     },
+    // Design board: a 12px bold green link, right-aligned under the fields.
     forgotRow: {
       alignItems: 'flex-end',
-      marginTop: s(-6),
+      marginTop: s(-4),
     },
     forgotLink: {
       color: palette.accent,
       ...fonts.bold,
-      fontSize: s.font(14),
+      fontSize: s.font(12),
       paddingVertical: s(6),
     },
     message: {
-      marginTop: s(16),
+      marginTop: s(12),
     },
-    loginButton: {
-      marginTop: s(16),
+    // Design board .ft: the actions pinned at the bottom, 10 apart.
+    actions: {
+      gap: s(10),
     },
     dividerRow: {
       alignItems: 'center',
       flexDirection: 'row',
       gap: s(12),
-      marginVertical: s(24),
     },
     divider: {
       backgroundColor: palette.border,
@@ -192,7 +199,10 @@ function createStyles(s: Scale) {
     dividerLabel: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(13),
+      fontSize: s.font(12),
+    },
+    footerLink: {
+      marginTop: s(6),
     },
   });
 }

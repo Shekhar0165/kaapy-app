@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { ENABLED_LANGUAGES, type Language } from '../i18n/languages';
 import { fontFor, palette, radius } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
+import { ScalePressable } from '../animations/motion';
 import { CheckIcon } from './icons';
 
 type Props = {
@@ -26,7 +27,7 @@ export function LanguageGrid({ selected, onSelect }: Props) {
       {ENABLED_LANGUAGES.map((language: Language) => {
         const isSelected = language.code === selected;
         return (
-          <Pressable
+          <ScalePressable
             key={language.code}
             accessibilityLabel={
               language.code === 'en'
@@ -40,7 +41,9 @@ export function LanguageGrid({ selected, onSelect }: Props) {
             style={({ pressed }) => [styles.card, isSelected && styles.cardSelected, pressed && styles.pressed]}
           >
             <View style={styles.copy}>
-              <Text style={[styles.native, fontFor(language.code, 'bold')]}>{language.nativeName}</Text>
+              <Text style={[styles.native, isSelected && styles.nativeSelected, fontFor(language.code, 'semiBold')]}>
+                {language.nativeName}
+              </Text>
               <Text style={[styles.english, fontFor('en', 'regular')]}>{language.englishName}</Text>
             </View>
             {isSelected ? (
@@ -48,7 +51,7 @@ export function LanguageGrid({ selected, onSelect }: Props) {
                 <CheckIcon color={palette.onAccent} size={s(14)} strokeWidth={3} />
               </View>
             ) : null}
-          </Pressable>
+          </ScalePressable>
         );
       })}
     </View>
@@ -56,53 +59,58 @@ export function LanguageGrid({ selected, onSelect }: Props) {
 }
 
 function createStyles(s: Scale) {
+  // Design board .lg: two columns, gap 10; cards radius 12, padding 14; the
+  // selected card has a 2px green border, green tint and green text.
   return StyleSheet.create({
     grid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: s(12),
+      gap: s(10),
     },
     card: {
       alignItems: 'flex-start',
       backgroundColor: palette.surface,
       borderColor: palette.border,
-      borderRadius: radius.card,
-      borderWidth: 1.5,
+      borderRadius: radius.input,
+      borderWidth: 1,
       flexBasis: '46%',
       flexDirection: 'row',
       flexGrow: 1,
-      minHeight: s(84),
-      paddingHorizontal: s(14),
-      paddingVertical: s(14),
+      padding: s(14),
     },
     cardSelected: {
       backgroundColor: palette.accentSoft,
       borderColor: palette.accent,
       borderWidth: 2,
+      // Keeps the text in place when the border thickens.
+      padding: s(14) - 1,
     },
     pressed: {
       opacity: 0.75,
     },
     copy: {
       flex: 1,
-      gap: s(4),
+      gap: s(2),
     },
     native: {
       color: palette.text,
-      fontSize: s.font(20),
-      lineHeight: s.font(30),
+      fontSize: s.font(16),
+      lineHeight: s.font(24),
+    },
+    nativeSelected: {
+      color: palette.accent,
     },
     english: {
       color: palette.muted,
-      fontSize: s.font(13),
+      fontSize: s.font(12),
     },
     check: {
       alignItems: 'center',
       backgroundColor: palette.accent,
-      borderRadius: s(11),
-      height: s(22),
+      borderRadius: s(10),
+      height: s(20),
       justifyContent: 'center',
-      width: s(22),
+      width: s(20),
     },
   });
 }

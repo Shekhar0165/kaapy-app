@@ -4,7 +4,7 @@ import { useOptionalShop } from '../shop/ShopProvider';
 import { shopAddressSummary } from '../utils/address';
 import { t } from '../i18n';
 
-// Shown in the Home header and SMS previews before the shop has loaded.
+// Shown in the Home header and message previews before the shop has loaded.
 
 /**
  * Display-friendly shop details for the Customers screens. Reads the shop store;

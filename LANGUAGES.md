@@ -1,8 +1,8 @@
 # Kaapy languages
 
 All app text lives in `src/i18n/locales/<code>.json`. English (`en.json`) is the
-source of truth; every other file has exactly the same keys. Customer SMS and
-email templates live on the server in `kaapy/src/transaction/notification-templates.ts`.
+source of truth; every other file has exactly the same keys. The customer email
+templates live on the server in `kaapy/src/transaction/notification-templates.ts`.
 
 ## Status
 
@@ -63,12 +63,12 @@ Mayek). They are listed in `src/i18n/languages.ts` with `enabled: false`.
 
 1. **Money terms**: You gave / You got, Due, Advance, Settled, Balance, and the
    Home and Balance totals (`home.*`, `balance.*`, `ledger.*`, `entry.*`).
-2. **Customer SMS and email templates** on the server
+2. **Customer email templates** on the server
    (`kaapy/src/transaction/notification-templates.ts`): wording, length (keep
-   them short; Unicode SMS cost 2 to 3 parts), and the email subject.
-3. **Permission explanations** (`permissions.*`, `settings.permissions.*`,
-   `contacts.disclosure*`, `sms.ask*`): they must stay accurate and must match
-   what the app really does.
+   them short), and the email subject.
+3. **Permission explanations** (`permissions.*`, `settings.permissions.*`):
+   they must stay accurate and must match what the app really does. The app
+   asks only for location; it never reads contacts and never sends SMS.
 4. **Error messages** (`errors.*`, `verify.*`, `signup.*`, `login.*`,
    `location.errors.*`).
 

@@ -153,11 +153,10 @@ export function ChangePasswordScreen({ navigation }: Props) {
 function createStyles(s: Scale) {
   return StyleSheet.create({
     form: {
-      gap: s(18),
-      marginTop: s(28),
+      gap: s(12),
     },
     message: {
-      marginTop: s(20),
+      marginTop: s(12),
     },
   });
 }

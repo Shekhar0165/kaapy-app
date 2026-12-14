@@ -1,12 +1,15 @@
+import type { LedgerEntryType } from '../theme/theme';
 import { apiRequest } from './client';
 import type { NotificationStatus } from './notifications';
 
+/** What a shop saves itself. */
 export type EntryType = 'gave' | 'got';
 
 export type ApiTransaction = {
   id: string;
   customerId: string;
-  type: EntryType;
+  /** interest and kaapy_paid are added by Kaapy, never by the shop. */
+  type: LedgerEntryType;
   /** Integer paise. */
   amount: number;
   note: string | null;
@@ -14,20 +17,20 @@ export type ApiTransaction = {
   balanceAfter: number;
   /** Server time, UTC ISO string. */
   createdAt: string;
-  notification: { status: NotificationStatus; smsDelivered: boolean };
+  notification: { status: NotificationStatus };
+  /** Interest entries: the month ('YYYY-MM'), the shop's 1% and Kaapy's 1% (paise). */
+  interestPeriod?: string;
+  shopShare?: number;
+  kaapyShare?: number;
+  /** Kaapy paid this much into the shop's Kaapy wallet for this entry (Kaapy-credit udhaar, the shop's 1%). */
+  toShopWallet?: number;
+  /** Cash collected for what Kaapy had paid: taken back from the shop's Kaapy wallet. */
+  fromShopWallet?: number;
 };
 
 export type CreateTransactionResult = {
   transaction: ApiTransaction;
   balance: number;
-  /**
-   * Built by the server; the app sends exactly this text. null when the shop
-   * turned customer messages off (notification.status is 'skipped').
-   */
-  messageText: string | null;
-  /** "+91XXXXXXXXXX" */
-  customerPhone: string;
-  hasEmail: boolean;
 };
 
 export type TransactionPage = {
@@ -35,6 +38,10 @@ export type TransactionPage = {
   nextCursor: string | null;
   /** The customer's current balance in paise. */
   balance: number;
+  /** What they still owe the shop itself (Kaapy-paid udhaar already withdrawn left out). */
+  shopDue?: number;
+  /** Kaapy-paid udhaar on this khata the shop already withdrew (paise). */
+  receivedFromKaapy?: number;
 };
 
 export function fetchTransactions(
@@ -49,6 +56,7 @@ export function fetchTransactions(
 /**
  * Saves an entry. There is deliberately no date: the server stamps it.
  * Resending the same clientRequestId returns the already-saved entry.
+ * The server emails the customer itself; the app sends nothing.
  */
 export function createTransaction(
   customerId: string,

@@ -3,23 +3,37 @@ import type { TextStyle } from 'react-native';
 import { i18n } from '../i18n';
 import { usesSystemFont } from '../i18n/languages';
 
+// Green and gold (Kaapy design board): green is the brand and money received,
+// gold the highlight, and the warm red-orange only for amounts owed (digits).
 export const palette = {
-  background: '#FBF7F3',
+  background: '#FAF8F2',
   surface: '#FFFFFF',
-  text: '#231A15',
-  muted: '#6B5E55',
-  border: '#E9DFD6',
-  placeholder: '#8A7C72',
-  // Money the customer owes you
-  accent: '#B84A24',
-  accentSoft: '#F8E7DF',
-  accentDeep: '#5C2410',
-  // Money received
-  teal: '#0E6A73',
-  tealSoft: '#DDEFF0',
-  tealDark: '#0A3F44',
-  smsText: '#1B2A2C',
-  track: '#EFE6DD',
+  text: '#1B2A22',
+  muted: '#69756D',
+  border: '#E6E3D2',
+  placeholder: '#8C958F',
+  // Brand: buttons, tabs, links, focus, selections
+  accent: '#0B6B4D',
+  accentSoft: '#DFF0E8',
+  accentDeep: '#084D38',
+  // Money received / settled (same green as the brand)
+  teal: '#0B6B4D',
+  tealSoft: '#DFF0E8',
+  tealDark: '#084D38',
+  // Money the customer owes and "You gave": orange, so it never looks like
+  // the green of "You got" (and stays apart from the red of errors).
+  due: '#D35F00',
+  dueSoft: '#FDECD9',
+  dueDeep: '#94430A',
+  // Errors and destructive actions
+  danger: '#C2410C',
+  dangerSoft: '#FBE9DF',
+  // Highlight
+  gold: '#E0A030',
+  goldSoft: '#FBF0D9',
+  onGold: '#2B1F00',
+  messageText: '#1B2A22',
+  track: '#ECE9DE',
   onAccent: '#FFFFFF',
 } as const;
 
@@ -82,23 +96,41 @@ export const spacing = {
 
 export const radius = {
   sm: 12,
-  input: 14,
-  button: 16,
-  card: 20,
-  hero: 22,
+  input: 12,
+  button: 14,
+  card: 16,
+  hero: 20,
+  pill: 999,
 } as const;
 
 export const sizes = {
-  buttonHeight: 56,
-  inputHeight: 54,
-  tabBarHeight: 76,
-  backButton: 44,
+  buttonHeight: 54,
+  inputHeight: 58,
+  tabBarHeight: 72,
+  backButton: 34,
 } as const;
 
 export type EntryType = 'gave' | 'got';
+/**
+ * Any ledger entry: what a shop saves, plus the server-made ones: Kaapy credit
+ * interest, "Paid by Kaapy" (a cash-out), "Paid online" (the customer paid
+ * through Kaapy) and "Paid from Kaapy wallet" (the customer's prepaid money).
+ */
+export type LedgerEntryType = EntryType | 'interest' | 'kaapy_paid' | 'paid_online' | 'wallet_paid';
 
-// "You gave" is money the customer owes (accent); "You got" is money received (teal).
-export const entryColors: Record<EntryType, { main: string; soft: string }> = {
-  gave: { main: palette.accent, soft: palette.accentSoft },
+// "You gave" is money the customer owes (due); "You got" is money received (teal).
+// Interest adds to what's owed (due); Kaapy paying the khata off, an online payment
+// and a wallet payment are money received (teal).
+export const entryColors: Record<LedgerEntryType, { main: string; soft: string }> = {
+  gave: { main: palette.due, soft: palette.dueSoft },
   got: { main: palette.teal, soft: palette.tealSoft },
+  interest: { main: palette.due, soft: palette.dueSoft },
+  kaapy_paid: { main: palette.teal, soft: palette.tealSoft },
+  paid_online: { main: palette.teal, soft: palette.tealSoft },
+  wallet_paid: { main: palette.teal, soft: palette.tealSoft },
 };
+
+/** True when the entry raised what the customer owes (gave, interest). */
+export function raisesBalance(type: LedgerEntryType): boolean {
+  return type === 'gave' || type === 'interest';
+}

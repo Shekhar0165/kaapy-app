@@ -30,14 +30,13 @@ export const FormInput = forwardRef<TextInputInstance, Props>(function FormInput
 
   return (
     <View style={styles.wrapper}>
-      <Text style={styles.label}>{label}</Text>
+      {/* Green and gold: the label sits small inside the white box, above the value. */}
       <View style={styles.field}>
-        {prefix ? (
-          <View style={styles.prefixBox}>
-            <Text style={styles.prefix}>{prefix}</Text>
-          </View>
-        ) : null}
-        <TextInput
+        <View style={styles.column}>
+          <Text style={styles.label}>{label}</Text>
+          <View style={styles.valueRow}>
+            {prefix ? <Text style={styles.prefix}>{prefix}</Text> : null}
+            <TextInput
           ref={ref}
           accessibilityHint={error}
           accessibilityLabel={label}
@@ -54,7 +53,9 @@ export const FormInput = forwardRef<TextInputInstance, Props>(function FormInput
           }}
           {...rest}
           {...(secureToggle ? { secureTextEntry: isHidden } : null)}
-        />
+            />
+          </View>
+        </View>
         {secureToggle ? (
           <Pressable
             accessibilityLabel={isHidden ? t('common.showPassword') : t('common.hidePassword')}
@@ -90,29 +91,32 @@ function createStyles(
 ) {
   return StyleSheet.create({
     wrapper: {
-      gap: s(8),
-    },
-    label: {
-      color: palette.text,
-      ...fonts.semiBold,
-      fontSize: s.font(14),
+      gap: s(6),
     },
     field: {
       alignItems: 'center',
       backgroundColor: editable ? palette.surface : palette.background,
-      borderColor: hasError || isFocused ? palette.accent : palette.border,
+      borderColor: hasError ? palette.danger : isFocused ? palette.accent : palette.border,
       borderRadius: radius.input,
-      borderWidth: 1.5,
+      borderWidth: isFocused || hasError ? 1.5 : 1,
       flexDirection: 'row',
       minHeight: s.line(sizes.inputHeight),
       overflow: 'hidden',
     },
-    prefixBox: {
-      alignSelf: 'stretch',
-      borderColor: palette.border,
-      borderRightWidth: 1.5,
-      justifyContent: 'center',
+    column: {
+      flex: 1,
       paddingHorizontal: s(14),
+      paddingVertical: s(8),
+    },
+    label: {
+      color: palette.muted,
+      ...fonts.medium,
+      fontSize: s.font(12),
+    },
+    valueRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: s(6),
     },
     prefix: {
       color: palette.muted,
@@ -122,11 +126,11 @@ function createStyles(
     input: {
       color: editable ? palette.text : palette.muted,
       flex: 1,
-      ...fonts.regular,
+      ...fonts.semiBold,
       fontSize: s.font(16),
-      alignSelf: 'stretch',
-      paddingHorizontal: s(16),
-      paddingVertical: s(8),
+      minHeight: s.line(24),
+      paddingHorizontal: 0,
+      paddingVertical: s(2),
     },
     toggle: {
       alignItems: 'center',
@@ -135,7 +139,7 @@ function createStyles(
       width: s(48),
     },
     error: {
-      color: palette.accent,
+      color: palette.danger,
       ...fonts.semiBold,
       fontSize: s.font(13),
       marginTop: s(-2),

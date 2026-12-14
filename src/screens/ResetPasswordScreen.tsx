@@ -5,6 +5,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { resetPassword } from '../api';
+import { parseApiError } from '../api/errors';
+import { customerResetPassword } from '../customer/api';
 import { FormScreen } from '../components/FormScreen';
 import { FormInput } from '../components/FormInput';
 import { FormMessage } from '../components/FormMessage';
@@ -48,10 +50,15 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
     setIsSubmitting(true);
 
     try {
-      await resetPassword(route.params.gmail, code.trim(), password);
-      navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+      const isCustomer = route.params.account === 'customer';
+      await (isCustomer ? customerResetPassword : resetPassword)(route.params.gmail, code.trim(), password);
+      // Back to the right log-in screen, with Welcome behind it.
+      navigation.reset({ index: 1, routes: [{ name: 'Welcome' }, { name: isCustomer ? 'CustomerLogin' : 'Login' }] });
     } catch (error) {
-      if (axios.isAxiosError(error) && error.response?.status === 401) {
+      const { code: errorCode } = parseApiError(error);
+      if (errorCode === 'invalid_code' || errorCode === 'code_expired' || errorCode === 'too_many_attempts') {
+        setErrorMessage(t(`errors.codes.${errorCode}`));
+      } else if (axios.isAxiosError(error) && error.response?.status === 401) {
         setErrorMessage(t('reset.invalidCode'));
       } else if (axios.isAxiosError(error) && !error.response) {
         setErrorMessage(t('errors.network'));
@@ -65,6 +72,13 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
 
   return (
     <FormScreen
+      footer={
+        <PrimaryButton
+          disabled={isSubmitting}
+          label={isSubmitting ? t('reset.submitting') : t('reset.submit')}
+          onPress={handleResetPassword}
+        />
+      }
       onBack={navigation.goBack}
       relaxedSubtitle
       subtitle={
@@ -110,13 +124,6 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
       </View>
 
       {errorMessage ? <FormMessage message={errorMessage} style={styles.message} /> : null}
-
-      <PrimaryButton
-        disabled={isSubmitting}
-        label={isSubmitting ? t('reset.submitting') : t('reset.submit')}
-        onPress={handleResetPassword}
-        style={styles.submitButton}
-      />
     </FormScreen>
   );
 }
@@ -127,23 +134,22 @@ function createStyles(s: Scale) {
       color: palette.text,
       ...fonts.bold,
     },
+    // Design board .f fields: 12 apart.
     form: {
-      gap: s(18),
-      marginTop: s(28),
+      gap: s(12),
     },
     codeField: {
       gap: s(8),
+      marginBottom: s(8),
     },
+    // Same as a field label (FormInput): small and muted.
     label: {
-      color: palette.text,
-      ...fonts.semiBold,
-      fontSize: s.font(14),
+      color: palette.muted,
+      ...fonts.medium,
+      fontSize: s.font(12),
     },
     message: {
-      marginTop: s(20),
-    },
-    submitButton: {
-      marginTop: s(28),
+      marginTop: s(12),
     },
   });
 }

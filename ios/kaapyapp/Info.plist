@@ -33,8 +33,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSContactsUsageDescription</key>
-	<string>To pick a customer from your phone book. Your contact list stays on your phone. Only the customer you choose is saved.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>To scan a shop's Kaapy QR code and ask the shop to start your khata. The camera is used only on the scan screen.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>To fill in your shop address automatically with one tap. We only check once when you tap the button. We never track you or follow you around.</string>
 	<key>UILaunchStoryboardName</key>

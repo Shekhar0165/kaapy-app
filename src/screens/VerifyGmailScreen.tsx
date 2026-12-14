@@ -10,6 +10,8 @@ import { FooterLink, FormScreen } from '../components/FormScreen';
 import { FormMessage } from '../components/FormMessage';
 import { OtpInput } from '../components/OtpInput';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { resendCustomerVerification } from '../customer/api';
+import { useCustomerSession } from '../customer/CustomerSession';
 import type { RootStackParamList } from '../navigation';
 import { fonts, palette } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
@@ -31,6 +33,8 @@ type Message = {
 function verifyErrorMessage(error: unknown): Message {
   const { status, code } = parseApiError(error);
   if (status === null) return { key: 'errors.network', tone: 'error' };
+  if (code === 'account_exists_password')
+    return { key: 'errors.codes.account_exists_password', showLogin: true, tone: 'info' };
   if (code === 'already_verified')
     return {
       key: 'errors.codes.already_verified',
@@ -53,6 +57,9 @@ function verifyErrorMessage(error: unknown): Message {
  * only ever comes from what the owner types (or the phone's own autofill); a code
  * returned by a dev server is never used. On success the app is logged in and
  * moves on to the shop address step.
+ *
+ * Also confirms a customer sign-up (`account: 'customer'`): the customer
+ * account is created and signed in, and the dashboard opens.
  */
 export function VerifyGmailScreen({ navigation, route }: Props) {
   const { s } = useScale();
@@ -62,8 +69,14 @@ export function VerifyGmailScreen({ navigation, route }: Props) {
     gmail,
     resendInSeconds = RESEND_COOLDOWN_SECONDS,
     fromLogin,
+    account = 'shop',
   } = route.params;
-  const { verifySignup } = useAuth();
+  const isCustomer = account === 'customer';
+  const shopAuth = useAuth();
+  const customerSession = useCustomerSession();
+  const verifySignup = isCustomer ? customerSession.verifySignup : shopAuth.verifySignup;
+  const resend = isCustomer ? resendCustomerVerification : resendVerification;
+  const goToLogin = () => (isCustomer ? navigation.navigate('CustomerLogin') : navigation.navigate('Login'));
   const [code, setCode] = useState('');
   const [message, setMessage] = useState<Message | null>(
     fromLogin ? { key: 'login.notVerified', tone: 'info' } : null,
@@ -108,7 +121,7 @@ export function VerifyGmailScreen({ navigation, route }: Props) {
     setIsResending(true);
     setMessage(null);
     try {
-      await resendVerification(gmail);
+      await resend(gmail);
       setCode('');
       setSecondsLeft(RESEND_COOLDOWN_SECONDS);
       setMessage({ key: 'verify.resent', tone: 'info' });
@@ -144,6 +157,14 @@ export function VerifyGmailScreen({ navigation, route }: Props) {
 
   return (
     <FormScreen
+      footer={
+        <PrimaryButton
+          accessibilityLabel={t('verify.submit')}
+          disabled={isSubmitting}
+          label={isSubmitting ? t('verify.verifying') : t('verify.submit')}
+          onPress={handleVerification}
+        />
+      }
       onBack={navigation.goBack}
       relaxedSubtitle
       subtitle={
@@ -159,7 +180,9 @@ export function VerifyGmailScreen({ navigation, route }: Props) {
         accessibilityLabel={t('verify.editEmail')}
         accessibilityRole="link"
         hitSlop={8}
-        onPress={() => navigation.navigate('Register', { gmail })}
+        onPress={() =>
+          isCustomer ? navigation.navigate('CustomerRegister', { email: gmail }) : navigation.navigate('Register', { gmail })
+        }
         style={({ pressed }) => [styles.editEmail, pressed && styles.pressed]}
       >
         <Text style={styles.editEmailText}>{t('verify.editEmail')}</Text>
@@ -174,31 +197,6 @@ export function VerifyGmailScreen({ navigation, route }: Props) {
           value={code}
         />
       </View>
-
-      {message ? (
-        <FormMessage
-          message={t(message.key, message.params)}
-          style={styles.message}
-          tone={message.tone}
-        />
-      ) : null}
-      {message?.showLogin ? (
-        <View style={styles.loginLink}>
-          <FooterLink
-            action={t('signup.logIn')}
-            onPress={() => navigation.navigate('Login')}
-            prompt=""
-          />
-        </View>
-      ) : null}
-
-      <PrimaryButton
-        accessibilityLabel={t('verify.submit')}
-        disabled={isSubmitting}
-        label={isSubmitting ? t('verify.verifying') : t('verify.submit')}
-        onPress={handleVerification}
-        style={styles.submitButton}
-      />
 
       <View style={styles.resendRow}>
         <Text style={styles.resendPrompt}>{t('verify.resendPrompt')}</Text>
@@ -223,6 +221,23 @@ export function VerifyGmailScreen({ navigation, route }: Props) {
           </Text>
         </Pressable>
       </View>
+
+      {message ? (
+        <FormMessage
+          message={t(message.key, message.params)}
+          style={styles.message}
+          tone={message.tone}
+        />
+      ) : null}
+      {message?.showLogin ? (
+        <View style={styles.loginLink}>
+          <FooterLink
+            action={t('signup.logIn')}
+            onPress={goToLogin}
+            prompt=""
+          />
+        </View>
+      ) : null}
     </FormScreen>
   );
 }
@@ -236,50 +251,49 @@ function createStyles(s: Scale) {
     editEmail: {
       alignSelf: 'flex-start',
       justifyContent: 'center',
-      marginTop: s(8),
+      marginTop: s(-8),
       minHeight: s(32),
     },
     editEmailText: {
       color: palette.accent,
       ...fonts.bold,
-      fontSize: s.font(15),
+      fontSize: s.font(13),
     },
     pressed: {
       opacity: 0.7,
     },
+    // Design board .ot: the boxes sit 20 above and below.
     code: {
-      marginTop: s(24),
-    },
-    message: {
       marginTop: s(20),
     },
-    loginLink: {
-      marginTop: s(12),
-    },
-    submitButton: {
-      marginTop: s(32),
-    },
+    // Design board: the resend line is small, muted and centred under the boxes.
     resendRow: {
       alignItems: 'center',
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: s(6),
       justifyContent: 'center',
-      marginTop: s(20),
-      minHeight: s(44),
+      marginTop: s(12),
+      minHeight: s(32),
     },
     resendPrompt: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(15),
+      fontSize: s.font(13),
     },
     resendAction: {
       color: palette.accent,
       ...fonts.bold,
-      fontSize: s.font(15),
+      fontSize: s.font(13),
     },
     resendWaiting: {
       color: palette.muted,
+    },
+    message: {
+      marginTop: s(12),
+    },
+    loginLink: {
+      marginTop: s(12),
     },
   });
 }

@@ -13,14 +13,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '../auth';
 import { FormMessage } from '../components/FormMessage';
-import { CheckIcon, ChevronRightIcon, GearIcon } from '../components/icons';
+import { ChevronRightIcon } from '../components/icons';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { ScreenHeader } from '../components/ScreenHeader';
 import type { ProfileStackParamList } from '../navigation';
 import { useShop } from '../shop/ShopProvider';
 import { fonts, palette, radius } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
 import { shopAddressSummary } from '../utils/address';
-import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { initialOf } from '../utils/grapheme';
 
@@ -56,31 +56,26 @@ export function ProfileScreen({ navigation }: Props) {
         }
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.titleRow}>
-          <Text accessibilityRole="header" style={styles.title}>
-            {t('profile.title')}
-          </Text>
-        </View>
+        <ScreenHeader title={t('profile.title')} />
 
         {shop ? (
           <View style={styles.identity}>
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>{initialOf(shop.shopName)}</Text>
             </View>
-            <Text numberOfLines={2} style={styles.shopName}>
-              {shop.shopName}
-            </Text>
-            <View style={styles.emailRow}>
-              <Text numberOfLines={1} style={styles.email}>
-                {shop.gmail}
+            <View style={styles.nameRow}>
+              <Text numberOfLines={2} style={styles.shopName}>
+                {shop.shopName}
               </Text>
               {shop.isGmailVerify ? (
                 <View style={styles.badge}>
-                  <CheckIcon color={palette.tealDark} size={s(12)} strokeWidth={3} />
                   <Text style={styles.badgeText}>{t('profile.verified')}</Text>
                 </View>
               ) : null}
             </View>
+            <Text numberOfLines={1} style={styles.email}>
+              {shop.gmail}
+            </Text>
           </View>
         ) : status === 'loading' ? (
           <View style={styles.stateBox}>
@@ -102,7 +97,7 @@ export function ProfileScreen({ navigation }: Props) {
         {shop && error ? <FormMessage message={error} style={styles.staleMessage} /> : null}
 
         {shop ? (
-          <View style={[styles.card, styles.detailsCard]}>
+          <>
             <ProfileRow
               accessibilityHint={t('profile.addressHint')}
               label={t('profile.address')}
@@ -110,55 +105,34 @@ export function ProfileScreen({ navigation }: Props) {
               s={s}
               value={address ?? t('profile.addAddress')}
             />
-          </View>
+            <ProfileRow label={t('profile.editShop')} onPress={() => navigation.navigate('EditShop')} s={s} />
+            <ProfileRow
+              label={t('profile.changePassword')}
+              onPress={() => navigation.navigate('ChangePassword')}
+              s={s}
+            />
+            <ProfileRow label={t('profile.bankAccount')} onPress={() => navigation.navigate('BankAccount')} s={s} />
+          </>
         ) : null}
-
-        <View style={[styles.card, styles.actionsCard]}>
-          {shop ? (
-            <>
-              <ProfileRow
-                divider
-                label={t('profile.editShop')}
-                onPress={() => navigation.navigate('EditShop')}
-                s={s}
-              />
-              <ProfileRow
-                divider
-                label={t('profile.changePassword')}
-                onPress={() => navigation.navigate('ChangePassword')}
-                s={s}
-              />
-            </>
-          ) : null}
-          <ProfileRow
-            divider
-            icon={<GearIcon color={palette.text} size={s(20)} />}
-            label={t('profile.settings')}
-            onPress={() => navigation.navigate('Settings')}
-            s={s}
-          />
-          <ProfileRow danger label={t('profile.logout')} onPress={confirmLogout} s={s} />
-        </View>
+        <ProfileRow label={t('profile.settings')} onPress={() => navigation.navigate('Settings')} s={s} />
+        <ProfileRow danger label={t('profile.logout')} onPress={confirmLogout} s={s} />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
+/** A design-board list row (.tg): label (and value) on the left, a chevron on the right. */
 function ProfileRow({
   label,
   value,
   onPress,
-  divider,
   danger,
   accessibilityHint,
-  icon,
   s,
 }: {
   label: string;
-  icon?: ReactNode;
   value?: string;
   onPress: () => void;
-  divider?: boolean;
   danger?: boolean;
   accessibilityHint?: string;
   s: Scale;
@@ -171,21 +145,15 @@ function ProfileRow({
       accessibilityLabel={value ? `${label}: ${value}` : label}
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.row,
-        value ? styles.rowWithValue : null,
-        divider && styles.divider,
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      {icon}
       <View style={styles.copy}>
         <Text style={value ? styles.labelSmall : danger ? styles.labelDanger : styles.label}>
           {label}
         </Text>
         {value ? <Text style={styles.value}>{value}</Text> : null}
       </View>
-      {danger ? null : <ChevronRightIcon color={palette.muted} size={s(20)} />}
+      {danger ? null : <ChevronRightIcon color={palette.muted} size={s(18)} />}
     </Pressable>
   );
 }
@@ -194,17 +162,11 @@ function rowStyles(s: Scale) {
   return StyleSheet.create({
     row: {
       alignItems: 'center',
-      flexDirection: 'row',
-      gap: s(12),
-      minHeight: s(56),
-    },
-    rowWithValue: {
-      minHeight: s(64),
-      paddingVertical: s(10),
-    },
-    divider: {
       borderBottomColor: palette.border,
       borderBottomWidth: 1,
+      flexDirection: 'row',
+      gap: s(12),
+      paddingVertical: s(14),
     },
     pressed: {
       opacity: 0.6,
@@ -215,24 +177,26 @@ function rowStyles(s: Scale) {
     },
     label: {
       color: palette.text,
-      ...fonts.semiBold,
-      fontSize: s.font(16),
+      ...fonts.regular,
+      fontSize: s.font(15),
+      lineHeight: s.line(21),
     },
     labelDanger: {
-      color: palette.accent,
+      color: palette.danger,
       ...fonts.bold,
-      fontSize: s.font(16),
+      fontSize: s.font(15),
+      lineHeight: s.line(21),
     },
     labelSmall: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(13),
+      fontSize: s.font(12),
     },
     value: {
       color: palette.text,
       ...fonts.semiBold,
-      fontSize: s.font(16),
-      lineHeight: s.line(22),
+      fontSize: s.font(15),
+      lineHeight: s.line(21),
     },
   });
 }
@@ -246,69 +210,57 @@ function createStyles(s: Scale) {
     content: {
       paddingBottom: s(24),
       paddingHorizontal: s(20),
-      paddingTop: s(24),
-    },
-    titleRow: {
-      minHeight: s(48),
-      justifyContent: 'center',
-    },
-    title: {
-      color: palette.text,
-      ...fonts.extraBold,
-      fontSize: s.font(28),
-      letterSpacing: -0.5,
+      paddingTop: s(4),
     },
     identity: {
       alignItems: 'center',
-      gap: s(10),
-      marginTop: s(16),
-      paddingBottom: s(12),
-      paddingTop: s(8),
+      marginBottom: s(12),
     },
     avatar: {
       alignItems: 'center',
-      backgroundColor: palette.accent,
-      borderRadius: s(42),
-      height: s(84),
+      backgroundColor: palette.accentSoft,
+      borderRadius: s(36),
+      height: s(72),
       justifyContent: 'center',
-      width: s(84),
+      marginBottom: s(8),
+      width: s(72),
     },
     avatarText: {
-      color: palette.onAccent,
-      ...fonts.extraBold,
-      fontSize: s.font(36),
+      color: palette.accent,
+      ...fonts.bold,
+      fontSize: s.font(30),
+    },
+    nameRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: s(6),
+      justifyContent: 'center',
+      maxWidth: '100%',
     },
     shopName: {
       color: palette.text,
-      ...fonts.extraBold,
-      fontSize: s.font(22),
+      flexShrink: 1,
+      ...fonts.bold,
+      fontSize: s.font(15),
+      lineHeight: s.line(21),
       textAlign: 'center',
-    },
-    emailRow: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: s(8),
-      maxWidth: '100%',
     },
     email: {
       color: palette.muted,
-      flexShrink: 1,
       ...fonts.regular,
-      fontSize: s.font(15),
+      fontSize: s.font(12),
+      marginTop: s(2),
     },
     badge: {
-      alignItems: 'center',
-      backgroundColor: palette.tealSoft,
-      borderRadius: 10,
-      flexDirection: 'row',
-      gap: s(4),
-      paddingHorizontal: s(8),
-      paddingVertical: s(3),
+      backgroundColor: palette.accentSoft,
+      borderRadius: radius.pill,
+      paddingHorizontal: s(7),
+      paddingVertical: s(2),
     },
     badgeText: {
-      color: palette.tealDark,
+      color: palette.accent,
       ...fonts.bold,
-      fontSize: s.font(12),
+      fontSize: s.font(10),
     },
     stateBox: {
       alignItems: 'center',
@@ -327,20 +279,7 @@ function createStyles(s: Scale) {
       alignSelf: 'stretch',
     },
     staleMessage: {
-      marginTop: s(8),
-    },
-    card: {
-      backgroundColor: palette.surface,
-      borderColor: palette.border,
-      borderRadius: radius.card,
-      borderWidth: 1,
-      paddingHorizontal: s(16),
-    },
-    detailsCard: {
-      marginTop: s(12),
-    },
-    actionsCard: {
-      marginTop: s(16),
+      marginBottom: s(8),
     },
   });
 }

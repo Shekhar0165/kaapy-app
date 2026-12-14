@@ -5,7 +5,6 @@ import {
 } from '@react-navigation/native';
 import React from 'react';
 import { AppState, Linking, PermissionsAndroid, Platform } from 'react-native';
-import Contacts from 'react-native-contacts';
 import * as nitroGeolocation from 'react-native-nitro-geolocation';
 import ReactTestRenderer from 'react-test-renderer';
 
@@ -22,19 +21,6 @@ import { PERMISSIONS_INTRO_KEY } from '../src/services/permissions';
 import { t } from '../src/i18n';
 import { apiError, render } from '../test-utils/render';
 
-const mockGetActiveSims = jest.fn();
-jest.mock('../specs/NativeKaapySms', () => ({
-  __esModule: true,
-  default: {
-    addListener: jest.fn(),
-    getActiveSims: (...args: unknown[]) => mockGetActiveSims(...args),
-    removeListeners: jest.fn(),
-    sendSms: jest.fn(),
-  },
-}));
-jest.mock('../src/services/SmsNotifierRunner', () => ({
-  SmsNotifierRunner: () => null,
-}));
 jest.mock('../src/api/shop');
 jest.mock('../src/api/auth', () => ({
   ...jest.requireActual('../src/api/auth'),
@@ -42,6 +28,10 @@ jest.mock('../src/api/auth', () => ({
   verifyGmail: jest.fn(),
 }));
 jest.mock('../src/services/api', () => ({ loginWithGoogle: jest.fn() }));
+jest.mock('../src/api/khataRequests', () => ({
+  ...jest.requireActual('../src/api/khataRequests'),
+  fetchKhataRequests: jest.fn(() => Promise.resolve({ items: [], pendingCount: 0 })),
+}));
 jest.mock('../src/api/customers', () => ({
   ...jest.requireActual('../src/api/customers'),
   fetchCustomers: jest.fn(),
@@ -52,7 +42,6 @@ jest.setTimeout(30000);
 
 const P = PermissionsAndroid.PERMISSIONS;
 const geolocation = jest.mocked(nitroGeolocation);
-const contacts = jest.mocked(Contacts);
 
 /** Lets the slow (shown) system boxes answer. */
 const waitForDialog = () =>
@@ -68,9 +57,6 @@ const setOS = (os: string, version: number | string = 34) => {
     value: version,
   });
 };
-
-const JIO = { carrierName: 'Jio', slotIndex: 0, subscriptionId: 3 };
-const AIRTEL = { carrierName: 'Airtel', slotIndex: 1, subscriptionId: 7 };
 
 const shopWithoutAddress: Shop = {
   address: null,
@@ -118,14 +104,8 @@ beforeEach(async () => {
       if (result === 'granted') list.forEach(p => granted.add(p));
       return Object.fromEntries(list.map(p => [p, result])) as any;
     });
-  mockGetActiveSims.mockResolvedValue({
-    canList: true,
-    defaultSmsSubscriptionId: -1,
-    sims: [JIO, AIRTEL],
-  });
   // iOS: nothing allowed yet.
   geolocation.checkPermission.mockResolvedValue('undetermined' as any);
-  contacts.checkPermission.mockResolvedValue('undefined' as any);
 });
 
 afterEach(() => {
@@ -142,15 +122,17 @@ async function renderIntro() {
 }
 
 describe('Permissions intro (Android)', () => {
-  test('one permission per screen with its reasons; Allow on all then two SIMs', async () => {
+  test('one step, location, with its reasons; never asks for contacts', async () => {
     const { onDone, screen } = await renderIntro();
 
-    let text = screen.text();
-    expect(text).toContain('1 of 4');
+    const text = screen.text();
+    // A single step: no "1 of 1" progress.
+    expect(text).not.toContain('1 of 1');
     expect(text).toContain(t('permissions.location.why'));
     expect(text).toContain(t('permissions.location.never'));
     expect(text).toContain('Why we need this');
     expect(text).toContain('What we never do');
+    expect(text).not.toContain('contacts');
 
     await screen.press('Allow: Find your shop address');
     await waitForDialog();
@@ -158,99 +140,43 @@ describe('Permissions intro (Android)', () => {
       P.ACCESS_FINE_LOCATION,
       P.ACCESS_COARSE_LOCATION,
     ]);
-    expect(screen.text()).toContain('2 of 4');
-    expect(screen.text()).toContain(t('permissions.contacts.why'));
-
-    await screen.press('Allow: Pick customers from contacts');
-    await waitForDialog();
-    expect(requestMultiple).toHaveBeenLastCalledWith([P.READ_CONTACTS]);
-    expect(screen.text()).toContain('3 of 4');
-    expect(screen.text()).toContain(t('permissions.sms.why'));
-    expect(screen.text()).toContain('We never read your messages.');
-
-    await screen.press('Allow: Send SMS to customers');
-    await waitForDialog();
-    expect(requestMultiple).toHaveBeenLastCalledWith([P.SEND_SMS]);
-    text = screen.text();
-    expect(text).toContain('4 of 4');
-    expect(text).toContain(t('permissions.phone.why'));
-    expect(text).toContain('We never see your calls or your phone number.');
-
-    await screen.press('Allow: See your SIM cards');
-    await waitForDialog();
-    expect(requestMultiple).toHaveBeenLastCalledWith([P.READ_PHONE_STATE]);
-    expect(requestMultiple).toHaveBeenCalledTimes(4);
-
-    // Two SIMs: the first is selected by default.
-    text = screen.text();
-    expect(text).toContain('Choose your SIM');
-    expect(text).toContain('You can change this later in Settings');
-    const card = (label: string) =>
-      screen.root.findAll(
-        n =>
-          n.props.accessibilityLabel === label &&
-          n.props.accessibilityRole === 'radio',
-      )[0];
-    expect(card('Use SIM 1 · Jio').props.accessibilityState.selected).toBe(
-      true,
-    );
-    expect(card('Use SIM 2 · Airtel').props.accessibilityState.selected).toBe(
-      false,
-    );
-
-    await screen.press('Use SIM 2 · Airtel');
-    expect(card('Use SIM 2 · Airtel').props.accessibilityState.selected).toBe(
-      true,
-    );
-    await screen.press('Continue');
-
-    // Same storage the Profile row and the SMS sender read.
-    expect(JSON.parse((await AsyncStorage.getItem('@kaapy/sms-sim'))!)).toEqual(
-      AIRTEL,
-    );
+    expect(requestMultiple).toHaveBeenCalledTimes(1);
     expect(await AsyncStorage.getItem(PERMISSIONS_INTRO_KEY)).toBe('yes');
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  test('Not now on every step asks nothing and finishes without the SIM step', async () => {
+  test('never asks for SMS, phone or contacts permissions', async () => {
     const { onDone, screen } = await renderIntro();
-    for (let step = 0; step < 4; step++) await screen.press('Not now');
+    const seen = screen.text();
+    await screen.press('Allow: Find your shop address');
+    await waitForDialog();
+    expect(onDone).toHaveBeenCalled();
+    const asked = requestMultiple.mock.calls.flatMap(([list]) => list as string[]);
+    expect(asked).not.toContain(P.SEND_SMS);
+    expect(asked).not.toContain(P.READ_PHONE_STATE);
+    expect(asked).not.toContain(P.READ_CONTACTS);
+    expect(seen).not.toContain('SMS');
+    expect(seen).not.toContain('Choose your SIM');
+  });
+
+  test('Not now asks nothing and finishes', async () => {
+    const { onDone, screen } = await renderIntro();
+    await screen.press('Not now');
     expect(requestMultiple).not.toHaveBeenCalled();
-    expect(mockGetActiveSims).not.toHaveBeenCalled();
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(await AsyncStorage.getItem(PERMISSIONS_INTRO_KEY)).toBe('yes');
   });
 
-  test('a refusal moves on with no error; phone state refused skips the SIM step', async () => {
+  test('a refusal moves on with no error', async () => {
     answer = () => ({ result: 'denied', slow: true });
     const { onDone, screen } = await renderIntro();
-    for (const title of [
-      'Find your shop address',
-      'Pick customers from contacts',
-      'Send SMS to customers',
-    ]) {
-      await screen.press(`Allow: ${title}`);
-      await waitForDialog();
-      expect(screen.text()).not.toContain('did not show');
-    }
-    await screen.press('Allow: See your SIM cards');
+    await screen.press('Allow: Find your shop address');
     await waitForDialog();
-    expect(screen.text()).not.toContain('Choose your SIM');
+    expect(screen.text()).not.toContain('did not show');
     expect(onDone).toHaveBeenCalled();
   });
 
-  test('Back returns to the previous step', async () => {
-    const { screen } = await renderIntro();
-    await screen.press('Not now');
-    expect(screen.text()).toContain('2 of 4');
-    await screen.press('Back');
-    expect(screen.text()).toContain('1 of 4');
-    expect(
-      screen.root.findAll(n => n.props.accessibilityLabel === 'Back'),
-    ).toHaveLength(0);
-  });
-
-  test('blocked (no box shown): helper text and Open settings; coming back allowed moves on', async () => {
+  test('blocked (no box shown): helper text and Open settings; coming back allowed finishes', async () => {
     answer = () => ({ result: 'never_ask_again', slow: false });
     const openSettings = jest
       .spyOn(Linking, 'openSettings')
@@ -263,81 +189,38 @@ describe('Permissions intro (Android)', () => {
       onAppState = listener;
       return { remove: jest.fn() };
     }) as any);
-    const { screen } = await renderIntro();
+    const { onDone, screen } = await renderIntro();
 
     await screen.press('Allow: Find your shop address');
     await waitForDialog();
     expect(screen.text()).toContain(
       'Android did not show the permission box. You can turn it on in Settings.',
     );
-    expect(screen.text()).toContain('1 of 4');
     await screen.press('Open settings');
     expect(openSettings).toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
 
     granted.add(P.ACCESS_FINE_LOCATION);
     await ReactTestRenderer.act(async () => {
       onAppState?.('active');
     });
-    expect(screen.text()).toContain('2 of 4');
+    expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  test('SMS restricted settings on Android 13+ get the extra steps', async () => {
-    setOS('android', 33);
-    answer = list => ({ result: 'denied', slow: !list.includes(P.SEND_SMS) });
-    const { screen } = await renderIntro();
-    await screen.press('Not now');
-    await screen.press('Not now');
-    await screen.press('Allow: Send SMS to customers');
-    await waitForDialog();
-    expect(screen.text()).toContain(
-      'On Android 13 and newer, open Settings, Apps, Kaapy, then the three dots menu, then Allow restricted settings.',
-    );
-    expect(screen.text()).toContain('3 of 4');
-    // Not now still moves on.
-    await screen.press('Not now');
-    expect(screen.text()).toContain('4 of 4');
-  });
-
-  test('one SIM is shown as selected with only Continue', async () => {
-    mockGetActiveSims.mockResolvedValue({
-      canList: true,
-      defaultSmsSubscriptionId: 3,
-      sims: [JIO],
-    });
-    granted = new Set([
-      P.ACCESS_FINE_LOCATION,
-      P.READ_CONTACTS,
-      P.SEND_SMS,
-      P.READ_PHONE_STATE,
-    ]);
-    const { onDone, screen } = await renderIntro();
-
-    expect(screen.text()).toContain('SIM 1 · Jio will be used');
-    expect(screen.text()).not.toContain('You can change this later');
-    expect(screen.text()).not.toContain('Not now');
-    await screen.press('Continue');
-    expect(JSON.parse((await AsyncStorage.getItem('@kaapy/sms-sim'))!)).toEqual(
-      JIO,
-    );
-    expect(onDone).toHaveBeenCalled();
-  });
-
-  test('steps the phone already allows are left out of the count', async () => {
-    granted = new Set([P.ACCESS_COARSE_LOCATION, P.READ_CONTACTS]);
-    const { screen } = await renderIntro();
-    expect(screen.text()).toContain('1 of 2');
-    expect(screen.text()).toContain(t('permissions.sms.why'));
+  test('location already allowed: finishes straight away', async () => {
+    granted = new Set([P.ACCESS_FINE_LOCATION]);
+    const { onDone } = await renderIntro();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(requestMultiple).not.toHaveBeenCalled();
   });
 });
 
-test('iOS has only the location and contacts steps', async () => {
+test('iOS has only the location step', async () => {
   setOS('ios');
   const { onDone, screen } = await renderIntro();
-  expect(screen.text()).toContain('1 of 2');
-  await screen.press('Not now');
-  expect(screen.text()).toContain('2 of 2');
-  expect(screen.text()).toContain(t('permissions.contacts.whyIos'));
-  expect(screen.text()).not.toContain('SIM');
+  expect(screen.text()).toContain(t('permissions.location.why'));
+  expect(screen.text()).not.toContain('SMS');
+  expect(screen.text()).not.toContain('contacts');
   await screen.press('Not now');
   expect(onDone).toHaveBeenCalled();
 });
@@ -388,14 +271,18 @@ describe('Address after sign-up', () => {
       .mockResolvedValue({ ...shopWithoutAddress, address: savedAddress });
   });
 
-  test('first launch: language, then the permissions intro, then Welcome', async () => {
+  test('first launch: language, Welcome, Create account, shop, the permissions intro, then the shop sign-up', async () => {
     const screen = await renderApp({ introDone: false, languageChosen: false, loggedIn: false });
     expect(navigationRef.getCurrentRoute()?.name).toBe('LanguageSelect');
     await screen.pressButton('Continue');
-    expect(screen.text()).toContain('1 of 2');
-    await screen.press('Not now');
-    await screen.press('Not now');
     expect(navigationRef.getCurrentRoute()?.name).toBe('Welcome');
+    await screen.pressButton('Create account');
+    expect(navigationRef.getCurrentRoute()?.name).toBe('RoleSelect');
+    await screen.press('I own a shop');
+    expect(navigationRef.getCurrentRoute()?.name).toBe('PermissionsIntro');
+    await screen.press('Not now');
+    expect(navigationRef.getCurrentRoute()?.name).toBe('Register');
+    expect(await AsyncStorage.getItem(PERMISSIONS_INTRO_KEY)).toBeTruthy();
   });
 
   test('Register → verify → required address step (no back, no skip) → Home', async () => {

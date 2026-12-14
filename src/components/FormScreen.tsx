@@ -4,7 +4,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { fonts, palette } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
-import { BackButton } from './BackButton';
+import { FadeIn, motion } from '../animations/motion';
+import { ScreenHeader } from './ScreenHeader';
 
 type Props = {
   title: string;
@@ -20,7 +21,7 @@ type Props = {
 };
 
 /**
- * Shared layout for the single-column form screens: back arrow, large title,
+ * Shared layout for the single-column form screens: the green and gold top bar (back + title),
  * muted subtitle, fields, and an optional footer pushed to the bottom.
  */
 export function FormScreen({
@@ -46,23 +47,27 @@ export function FormScreen({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {onBack ? <BackButton onPress={onBack} /> : null}
-          {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
-          <Text accessibilityRole="header" style={[styles.title, eyebrow ? styles.titleAfterEyebrow : null]}>
-            {title}
-          </Text>
+          {/* Entrance: bar, then subtitle, fields and actions rise in one after another. */}
+          <FadeIn distance={8}>
+            {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
+            <ScreenHeader onBack={onBack} title={title} />
+          </FadeIn>
           {subtitle ? (
-            <Text style={[styles.subtitle, relaxedSubtitle ? styles.subtitleRelaxed : null]}>
-              {subtitle}
-            </Text>
+            <FadeIn delay={motion.stagger}>
+              <Text style={[styles.subtitle, relaxedSubtitle ? styles.subtitleRelaxed : null]}>
+                {subtitle}
+              </Text>
+            </FadeIn>
           ) : null}
 
-          {children}
+          <FadeIn delay={motion.stagger * 2}>{children}</FadeIn>
 
           {footer ? (
             <>
               <View style={styles.spacer} />
-              {footer}
+              <FadeIn delay={motion.stagger * 4} distance={20}>
+                {footer}
+              </FadeIn>
             </>
           ) : null}
         </ScrollView>
@@ -82,35 +87,26 @@ function createStyles(s: Scale) {
     },
     content: {
       flexGrow: 1,
-      paddingBottom: s(32),
-      paddingHorizontal: s(24),
-      paddingTop: s(24),
+      paddingBottom: s(26),
+      paddingHorizontal: s(20),
+      paddingTop: s(4),
     },
     eyebrow: {
       color: palette.accent,
       ...fonts.bold,
-      fontSize: s.font(14),
+      fontSize: s.font(13),
       letterSpacing: 0.3,
-      marginTop: s(16),
-    },
-    title: {
-      color: palette.text,
-      ...fonts.extraBold,
-      fontSize: s.font(30),
-      letterSpacing: -0.5,
-      marginTop: s(16),
-    },
-    titleAfterEyebrow: {
-      marginTop: s(6),
+      marginTop: s(12),
     },
     subtitle: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(16),
-      marginTop: s(8),
+      fontSize: s.font(14),
+      lineHeight: s.line(21),
+      marginBottom: s(14),
     },
     subtitleRelaxed: {
-      lineHeight: s.line(24),
+      lineHeight: s.line(21),
     },
     spacer: {
       flex: 1,

@@ -1,5 +1,16 @@
 import { apiRequest } from './client';
 
+/**
+ * What a shop may know about a customer's Kaapy credit: only what they can
+ * spend now (never their limit, wallet, or what they owe elsewhere).
+ * off: they haven't turned Kaapy credit on yet.
+ */
+export type ShopCustomerCredit = {
+  status: 'off' | 'on';
+  /** What they can spend on udhaar now (paise). */
+  available: number;
+};
+
 export type ApiCustomer = {
   id: string;
   name: string;
@@ -8,7 +19,21 @@ export type ApiCustomer = {
   email: string | null;
   /** Integer paise. Positive: the customer owes the shop. Negative: advance. */
   balance: number;
+  /**
+   * What the customer still owes the shop itself (paise): Kaapy-paid udhaar
+   * the shop already withdrew counts as received (the customer owes Kaapy).
+   */
+  shopDue?: number;
+  /** Kaapy-paid udhaar on this khata the shop has already withdrawn (paise). */
+  receivedFromKaapy?: number;
   lastEntryAt: string | null;
+  /** The customer uses the Kaapy app with this number, so entries reach them there. */
+  hasApp?: boolean;
+  /**
+   * Only on a single customer: their Kaapy credit (one limit across all
+   * shops, paise). null: no customer account, so no limit.
+   */
+  credit?: ShopCustomerCredit | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -68,23 +93,4 @@ export async function fetchCustomers(params: CustomerListParams): Promise<Custom
 
 export async function fetchCustomer(id: string): Promise<ApiCustomer> {
   return remember(await apiRequest<ApiCustomer>(`/customers/${encodeURIComponent(id)}`));
-}
-
-/** `phone` may be 10 digits or any +91 format; the backend normalizes it. */
-export async function createCustomer(input: {
-  name: string;
-  phone: string;
-  source: 'contacts' | 'manual';
-  /** Optional; omit when empty. */
-  email?: string;
-}): Promise<ApiCustomer> {
-  return remember(await apiRequest<ApiCustomer>('/customers', { data: input, method: 'POST' }));
-}
-
-/** The existing customer returned with a 409 CUSTOMER_EXISTS response. */
-export function existingCustomerFromError(data: unknown): { id: string; name: string } | null {
-  const body = data as { code?: unknown; customer?: { id?: unknown; name?: unknown } } | null;
-  if (body?.code !== 'CUSTOMER_EXISTS') return null;
-  const { id, name } = body.customer ?? {};
-  return typeof id === 'string' && typeof name === 'string' ? { id, name } : null;
 }

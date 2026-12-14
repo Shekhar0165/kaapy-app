@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -15,7 +21,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BackButton } from '../components/BackButton';
 import { FormMessage } from '../components/FormMessage';
-import { CheckIcon, ContactBookIcon, MapPinIcon, MessageIcon, SimCardIcon } from '../components/icons';
+import { MapPinIcon } from '../components/icons';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { SecondaryButton } from '../components/SecondaryButton';
 import {
@@ -25,9 +31,9 @@ import {
   stepsForPlatform,
   type PermissionStepId,
 } from '../services/permissions';
-import { getSimInventory, loadSavedSim, saveSim, simLabel, type ActiveSim } from '../services/simChoice';
-import { fonts, palette, radius } from '../theme/theme';
+import { fonts, palette, radius, sizes } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
+import { FadeIn, motion } from '../animations/motion';
 import { t } from '../i18n';
 
 type Props = {
@@ -38,30 +44,30 @@ type Props = {
 type Copy = { title: string; why: string; never: string };
 
 function copyFor(step: PermissionStepId): Copy {
-  const why =
-    step === 'contacts' && Platform.OS === 'ios'
-      ? t('permissions.contacts.whyIos')
-      : t(`permissions.${step}.why`);
-  return { never: t(`permissions.${step}.never`), title: t(`permissions.${step}.title`), why };
+  return {
+    never: t(`permissions.${step}.never`),
+    title: t(`permissions.${step}.title`),
+    why: t(`permissions.${step}.why`),
+  };
 }
 
 const LOOK: Record<
   PermissionStepId,
-  { color: string; tint: string; Icon: (props: { color: string; size: number }) => ReactNode }
+  {
+    color: string;
+    tint: string;
+    Icon: (props: { color: string; size: number }) => ReactNode;
+  }
 > = {
-  contacts: { Icon: ContactBookIcon, color: palette.accent, tint: palette.accentSoft },
   location: { Icon: MapPinIcon, color: palette.teal, tint: palette.tealSoft },
-  phone: { Icon: SimCardIcon, color: palette.accent, tint: palette.accentSoft },
-  sms: { Icon: MessageIcon, color: palette.teal, tint: palette.tealSoft },
 };
 
-/** The SIM step comes after the permission steps, only if SIMs can be listed. */
-type Stage = { kind: 'loading' } | { kind: 'permission'; index: number } | { kind: 'sim'; sims: ActiveSim[] };
+type Stage = { kind: 'loading' } | { kind: 'permission'; index: number };
 
 /**
  * First-launch intro: one permission per screen with the reason and what we
- * never do, then (Android) which SIM sends customer SMS. Every step can be
- * skipped with "Not now"; a refusal just moves on. Shown once per install.
+ * never do. Every step can be skipped with "Not now"; a refusal just moves on.
+ * Shown once per install.
  */
 export function PermissionsIntroScreen({ onDone }: Props) {
   const { s } = useScale();
@@ -72,7 +78,6 @@ export function PermissionsIntroScreen({ onDone }: Props) {
   const [isAsking, setIsAsking] = useState(false);
   /** The system answered without showing its box on this step. */
   const [notShown, setNotShown] = useState(false);
-  const [selectedSim, setSelectedSim] = useState<number | null>(null);
   const isMounted = useRef(true);
   const finished = useRef(false);
   const started = useRef(false);
@@ -91,34 +96,16 @@ export function PermissionsIntroScreen({ onDone }: Props) {
     onDone();
   }, [onDone]);
 
-  /** After the permission steps: the SIM choice, if READ_PHONE_STATE is allowed and SIMs exist. */
-  const goToSimStepOrFinish = useCallback(async () => {
-    if (Platform.OS !== 'android' || !(await isStepGranted('phone'))) {
-      await finish();
-      return;
-    }
-    const inventory = await getSimInventory();
-    if (!inventory.canList || inventory.sims.length === 0) {
-      await finish();
-      return;
-    }
-    const saved = await loadSavedSim();
-    const savedStillActive = inventory.sims.find((sim) => sim.subscriptionId === saved?.subscriptionId);
-    if (!isMounted.current) return;
-    setSelectedSim((savedStillActive ?? inventory.sims[0]).subscriptionId);
-    setStage({ kind: 'sim', sims: inventory.sims });
-  }, [finish]);
-
   const goToStep = useCallback(
     async (index: number, list: PermissionStepId[]) => {
       setNotShown(false);
       if (index >= list.length) {
-        await goToSimStepOrFinish();
+        await finish();
         return;
       }
       setStage({ index, kind: 'permission' });
     },
-    [goToSimStepOrFinish],
+    [finish],
   );
 
   // Steps the phone has already allowed are left out.
@@ -127,7 +114,7 @@ export function PermissionsIntroScreen({ onDone }: Props) {
     started.current = true;
     (async () => {
       const all = stepsForPlatform();
-      const granted = await Promise.all(all.map((step) => isStepGranted(step)));
+      const granted = await Promise.all(all.map(step => isStepGranted(step)));
       const needed = all.filter((_, index) => !granted[index]);
       if (!isMounted.current) return;
       setSteps(needed);
@@ -138,20 +125,22 @@ export function PermissionsIntroScreen({ onDone }: Props) {
   const current = stage.kind === 'permission' ? steps[stage.index] : null;
 
   // Back: previous step (the first step has no back; Android back leaves the app).
-  const canGoBack =
-    (stage.kind === 'permission' && stage.index > 0) || (stage.kind === 'sim' && steps.length > 0);
+  const canGoBack = stage.kind === 'permission' && stage.index > 0;
   const goBack = useCallback(() => {
     setNotShown(false);
-    if (stage.kind === 'permission' && stage.index > 0) setStage({ index: stage.index - 1, kind: 'permission' });
-    if (stage.kind === 'sim' && steps.length > 0) setStage({ index: steps.length - 1, kind: 'permission' });
-  }, [stage, steps.length]);
+    if (stage.kind === 'permission' && stage.index > 0)
+      setStage({ index: stage.index - 1, kind: 'permission' });
+  }, [stage]);
 
   useEffect(() => {
     if (!canGoBack) return undefined;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      goBack();
-      return true;
-    });
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        goBack();
+        return true;
+      },
+    );
     return () => subscription.remove();
   }, [canGoBack, goBack]);
 
@@ -159,8 +148,12 @@ export function PermissionsIntroScreen({ onDone }: Props) {
   useEffect(() => {
     if (!notShown || !current || stage.kind !== 'permission') return undefined;
     const { index } = stage;
-    const subscription = AppState.addEventListener('change', async (state) => {
-      if (state === 'active' && (await isStepGranted(current)) && isMounted.current) {
+    const subscription = AppState.addEventListener('change', async state => {
+      if (
+        state === 'active' &&
+        (await isStepGranted(current)) &&
+        isMounted.current
+      ) {
         await goToStep(index + 1, steps);
       }
     });
@@ -190,77 +183,10 @@ export function PermissionsIntroScreen({ onDone }: Props) {
     await goToStep(stage.index + 1, steps);
   }
 
-  async function handleSimContinue() {
-    if (stage.kind !== 'sim') return;
-    const sim = stage.sims.find((item) => item.subscriptionId === selectedSim) ?? stage.sims[0];
-    await saveSim(sim);
-    await finish();
-  }
-
   if (stage.kind === 'loading') {
     return (
       <SafeAreaView style={[styles.safeArea, styles.center]}>
         <ActivityIndicator color={palette.accent} size="large" />
-      </SafeAreaView>
-    );
-  }
-
-  if (stage.kind === 'sim') {
-    const isSingle = stage.sims.length === 1;
-    return (
-      <SafeAreaView style={styles.safeArea}>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          <View style={styles.topRow}>{canGoBack ? <BackButton onPress={goBack} /> : <View />}</View>
-          <View style={[styles.iconCircle, { backgroundColor: palette.accentSoft }]}>
-            <SimCardIcon color={palette.accent} size={s(48)} />
-          </View>
-          <Text accessibilityRole="header" style={styles.title}>
-            {t('permissions.sim.title')}
-          </Text>
-          <Text style={styles.paragraph}>
-            {isSingle
-              ? t('permissions.sim.willBeUsed', { sim: simLabel(stage.sims[0]) })
-              : t('permissions.sim.subtitle')}
-          </Text>
-
-          <View accessibilityRole="radiogroup" style={styles.simList}>
-            {stage.sims.map((sim) => {
-              const isSelected = sim.subscriptionId === selectedSim;
-              return (
-                <Pressable
-                  key={sim.subscriptionId}
-                  accessibilityLabel={t('permissions.sim.useSim', { sim: simLabel(sim) })}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: isSelected, selected: isSelected }}
-                  onPress={() => setSelectedSim(sim.subscriptionId)}
-                  style={({ pressed }) => [
-                    styles.simCard,
-                    isSelected && styles.simCardSelected,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <View style={[styles.simIcon, isSelected && styles.simIconSelected]}>
-                    <SimCardIcon color={isSelected ? palette.onAccent : palette.muted} size={s(22)} />
-                  </View>
-                  <Text style={styles.simLabel}>{simLabel(sim)}</Text>
-                  {isSelected ? (
-                    <View style={styles.check}>
-                      <CheckIcon color={palette.accent} size={s(20)} strokeWidth={2.5} />
-                    </View>
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <View style={styles.spacer} />
-          <PrimaryButton
-            accessibilityLabel={t('common.continue')}
-            label={t('common.continue')}
-            onPress={handleSimContinue}
-          />
-          {isSingle ? null : <Text style={styles.note}>{t('permissions.sim.changeLater')}</Text>}
-        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -272,44 +198,71 @@ export function PermissionsIntroScreen({ onDone }: Props) {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.topRow}>
-          {canGoBack ? <BackButton onPress={goBack} /> : <View style={styles.backPlaceholder} />}
-          <View
-            accessibilityLabel={t('permissions.progress', { step: position, total: steps.length })}
-            accessible
-            style={styles.progress}
-          >
-            <View style={styles.dots}>
-              {steps.map((step, index) => (
-                <View key={step} style={[styles.dot, index === stage.index && styles.dotActive]} />
-              ))}
+          {canGoBack ? (
+            <BackButton onPress={goBack} />
+          ) : (
+            <View style={styles.backPlaceholder} />
+          )}
+          {/* With a single step there is no progress to show. */}
+          {steps.length > 1 ? (
+            <View
+              accessibilityLabel={t('permissions.progress', {
+                step: position,
+                total: steps.length,
+              })}
+              accessible
+              style={styles.progress}
+            >
+              <View style={styles.dots}>
+                {steps.map((step, index) => (
+                  <View
+                    key={step}
+                    style={[
+                      styles.dot,
+                      index === stage.index && styles.dotActive,
+                    ]}
+                  />
+                ))}
+              </View>
+              <Text style={styles.progressText}>
+                {t('permissions.progress', {
+                  step: position,
+                  total: steps.length,
+                })}
+              </Text>
             </View>
-            <Text style={styles.progressText}>{t('permissions.progress', { step: position, total: steps.length })}</Text>
+          ) : null}
+        </View>
+
+        {/* key: each permission step replays the entrance. */}
+        <FadeIn duration={480} from="scale" key={`icon-${stage.index}`}>
+          <View style={[styles.iconCircle, { backgroundColor: tint }]}>
+            <Icon color={color} size={s(48)} />
           </View>
-        </View>
+        </FadeIn>
+        <FadeIn delay={motion.stagger * 2} key={`copy-${stage.index}`}>
+          <Text accessibilityRole="header" style={styles.title}>
+            {copy.title}
+          </Text>
 
-        <View style={[styles.iconCircle, { backgroundColor: tint }]}>
-          <Icon color={color} size={s(48)} />
-        </View>
-        <Text accessibilityRole="header" style={styles.title}>
-          {copy.title}
-        </Text>
-
-        <Text style={styles.label}>{t('permissions.whyTitle')}</Text>
-        <Text style={styles.paragraph}>{copy.why}</Text>
-        <Text style={styles.label}>{t('permissions.neverTitle')}</Text>
-        <Text style={styles.never}>{copy.never}</Text>
+          <Text style={styles.label}>{t('permissions.whyTitle')}</Text>
+          <Text style={styles.paragraph}>{copy.why}</Text>
+          <Text style={styles.label}>{t('permissions.neverTitle')}</Text>
+          <Text style={styles.paragraph}>{copy.never}</Text>
+        </FadeIn>
 
         {notShown ? (
           <View style={styles.helper}>
             <FormMessage
               message={
-                current === 'sms' && Platform.OS === 'android' && Number(Platform.Version) >= 33
-                  ? t('permissions.notShownSms')
-                  : Platform.OS === 'ios'
-                    ? t('permissions.notShownIos')
-                    : t('permissions.notShown')
+                Platform.OS === 'ios'
+                  ? t('permissions.notShownIos')
+                  : t('permissions.notShown')
               }
               tone="info"
             />
@@ -322,22 +275,25 @@ export function PermissionsIntroScreen({ onDone }: Props) {
         ) : null}
 
         <View style={styles.spacer} />
-        <PrimaryButton
-          accessibilityLabel={t('permissions.allowFor', { title: copy.title })}
-          disabled={isAsking}
-          label={t('permissions.allow')}
-          onPress={handleAllow}
-        />
-        <Pressable
-          accessibilityLabel={t('permissions.notNow')}
-          accessibilityRole="button"
-          disabled={isAsking}
-          hitSlop={8}
-          onPress={handleNotNow}
-          style={({ pressed }) => [styles.notNow, pressed && styles.pressed]}
-        >
-          <Text style={styles.notNowText}>{t('permissions.notNow')}</Text>
-        </Pressable>
+        {/* Design board .ft: Allow and Not now side by side. */}
+        <View style={styles.actions}>
+          <PrimaryButton
+            accessibilityLabel={t('permissions.allowFor', { title: copy.title })}
+            disabled={isAsking}
+            label={t('permissions.allow')}
+            onPress={handleAllow}
+            style={styles.action}
+          />
+          <Pressable
+            accessibilityLabel={t('permissions.notNow')}
+            accessibilityRole="button"
+            disabled={isAsking}
+            onPress={handleNotNow}
+            style={({ pressed }) => [styles.action, styles.notNow, pressed && styles.pressed]}
+          >
+            <Text style={styles.notNowText}>{t('permissions.notNow')}</Text>
+          </Pressable>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -355,18 +311,18 @@ function createStyles(s: Scale) {
     },
     content: {
       flexGrow: 1,
-      paddingBottom: s(24),
-      paddingHorizontal: s(24),
-      paddingTop: s(16),
+      paddingBottom: s(26),
+      paddingHorizontal: s(20),
+      paddingTop: s(8),
     },
     topRow: {
       alignItems: 'center',
       flexDirection: 'row',
       justifyContent: 'space-between',
-      minHeight: s(44),
+      minHeight: s(34),
     },
     backPlaceholder: {
-      width: s(44),
+      width: s(34),
     },
     progress: {
       alignItems: 'flex-end',
@@ -389,113 +345,76 @@ function createStyles(s: Scale) {
     progressText: {
       color: palette.muted,
       ...fonts.semiBold,
-      fontSize: s.font(13),
+      fontSize: s.font(12),
     },
+    // Design board "Location permission": a big centred symbol, then a centred 21px title.
     iconCircle: {
       alignItems: 'center',
       alignSelf: 'center',
-      borderRadius: s(56),
-      height: s(112),
+      borderRadius: s(48),
+      height: s(96),
       justifyContent: 'center',
-      marginTop: s(24),
-      width: s(112),
+      marginTop: s(40),
+      width: s(96),
     },
     title: {
       color: palette.text,
-      ...fonts.extraBold,
-      fontSize: s.font(28),
-      letterSpacing: -0.4,
-      marginTop: s(28),
+      ...fonts.bold,
+      fontSize: s.font(21),
+      lineHeight: s.line(27),
+      marginBottom: s(14),
+      marginTop: s(20),
+      textAlign: 'center',
     },
     label: {
       color: palette.text,
       ...fonts.bold,
-      fontSize: s.font(15),
-      marginTop: s(20),
+      fontSize: s.font(14),
+      marginBottom: s(4),
     },
+    // Design board .pp: 14px muted, line height 21, 14 below.
     paragraph: {
-      color: palette.text,
-      ...fonts.regular,
-      fontSize: s.font(16),
-      lineHeight: s.line(24),
-      marginTop: s(6),
-    },
-    never: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(15),
-      lineHeight: s.line(22),
-      marginTop: s(6),
+      fontSize: s.font(14),
+      lineHeight: s.line(21),
+      marginBottom: s(14),
     },
     helper: {
       gap: s(12),
-      marginTop: s(20),
+      marginTop: s(6),
     },
     spacer: {
       flex: 1,
-      minHeight: s(28),
+      minHeight: s(24),
     },
+    actions: {
+      flexDirection: 'row',
+      gap: s(10),
+    },
+    action: {
+      flex: 1,
+    },
+    // Design board .bt.x: a quiet outlined button.
     notNow: {
       alignItems: 'center',
+      borderColor: palette.border,
+      borderRadius: radius.button,
+      borderWidth: 2,
       justifyContent: 'center',
-      marginTop: s(8),
-      minHeight: s(48),
+      minHeight: s(sizes.buttonHeight),
+      paddingHorizontal: s(16),
+      paddingVertical: s(8),
     },
     notNowText: {
       color: palette.muted,
       ...fonts.bold,
       fontSize: s.font(16),
+      lineHeight: s.line(21),
+      textAlign: 'center',
     },
     pressed: {
       opacity: 0.7,
-    },
-    simList: {
-      gap: s(12),
-      marginTop: s(24),
-    },
-    simCard: {
-      alignItems: 'center',
-      backgroundColor: palette.surface,
-      borderColor: palette.border,
-      borderRadius: radius.card,
-      borderWidth: 1.5,
-      flexDirection: 'row',
-      gap: s(14),
-      minHeight: s(76),
-      paddingHorizontal: s(18),
-    },
-    simCardSelected: {
-      backgroundColor: palette.accentSoft,
-      borderColor: palette.accent,
-      borderWidth: 2,
-    },
-    simIcon: {
-      alignItems: 'center',
-      backgroundColor: palette.track,
-      borderRadius: s(22),
-      height: s(44),
-      justifyContent: 'center',
-      width: s(44),
-    },
-    simIconSelected: {
-      backgroundColor: palette.accent,
-    },
-    simLabel: {
-      color: palette.text,
-      flex: 1,
-      ...fonts.bold,
-      fontSize: s.font(17),
-    },
-    check: {
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    note: {
-      color: palette.muted,
-      ...fonts.regular,
-      fontSize: s.font(14),
-      marginTop: s(14),
-      textAlign: 'center',
     },
   });
 }

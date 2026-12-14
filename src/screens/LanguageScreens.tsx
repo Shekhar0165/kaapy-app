@@ -4,13 +4,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { updateShopSettings } from '../api/shop';
-import { BackButton } from '../components/BackButton';
 import { LanguageGrid } from '../components/LanguageGrid';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { useToast } from '../components/Toast';
 import { applyLanguage, useLanguage } from '../i18n/useLanguage';
 import { useOptionalShop } from '../shop/ShopProvider';
-import { fontFor, fonts, palette, radius } from '../theme/theme';
+import { fontFor, palette } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
 
 /**
@@ -38,23 +38,22 @@ export function LanguageSelectScreen({ onDone }: { onDone: () => void }) {
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.brandRow}>
-          <View style={styles.brandMark}>
-            <Text style={styles.brandMarkText}>K</Text>
-          </View>
-          <Text style={styles.brandName}>Kaapy</Text>
-        </View>
-
-        <Text accessibilityRole="header" style={styles.title}>
-          {t('language.choose')}
-        </Text>
+        <ScreenHeader
+          right={
+            <View style={styles.brandRow}>
+              <View style={styles.brandMark}>
+                <Text style={styles.brandMarkText}>K</Text>
+              </View>
+              <Text style={styles.brandName}>Kaapy</Text>
+            </View>
+          }
+          title={t('language.choose')}
+        />
         {secondLine !== t('language.choose') ? (
-          <Text style={[styles.secondTitle, fontFor(secondLanguage, 'semiBold')]}>{secondLine}</Text>
+          <Text style={[styles.secondTitle, fontFor(secondLanguage, 'regular')]}>{secondLine}</Text>
         ) : null}
 
-        <View style={styles.grid}>
-          <LanguageGrid onSelect={(next) => applyLanguage(next, { chosen: false })} selected={code} />
-        </View>
+        <LanguageGrid onSelect={(next) => applyLanguage(next, { chosen: false })} selected={code} />
 
         <View style={styles.spacer} />
         <PrimaryButton disabled={isSaving} label={t('common.continue')} onPress={handleContinue} />
@@ -91,13 +90,8 @@ export function LanguagePickerScreen({ navigation }: { navigation: { goBack: () 
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <BackButton onPress={navigation.goBack} />
-        <Text accessibilityRole="header" style={[styles.title, styles.pickerTitle]}>
-          {t('language.title')}
-        </Text>
-        <View style={styles.grid}>
-          <LanguageGrid onSelect={choose} selected={code} />
-        </View>
+        <ScreenHeader onBack={navigation.goBack} title={t('language.title')} />
+        <LanguageGrid onSelect={choose} selected={code} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -111,51 +105,39 @@ function createStyles(s: Scale) {
     },
     content: {
       flexGrow: 1,
-      paddingBottom: s(24),
+      paddingBottom: s(26),
       paddingHorizontal: s(20),
-      paddingTop: s(24),
+      paddingTop: s(4),
     },
     brandRow: {
       alignItems: 'center',
       flexDirection: 'row',
-      gap: s(10),
+      gap: s(8),
     },
     brandMark: {
       alignItems: 'center',
       backgroundColor: palette.accent,
-      borderRadius: radius.sm,
-      height: s(40),
+      borderRadius: s(8),
+      height: s(28),
       justifyContent: 'center',
-      width: s(40),
+      width: s(28),
     },
     brandMarkText: {
       color: palette.onAccent,
       ...fontFor('en', 'extraBold'),
-      fontSize: s.font(22),
+      fontSize: s.font(16),
     },
     brandName: {
       color: palette.text,
       ...fontFor('en', 'bold'),
-      fontSize: s.font(22),
+      fontSize: s.font(16),
     },
-    title: {
-      color: palette.text,
-      ...fonts.extraBold,
-      fontSize: s.font(28),
-      lineHeight: s.line(36),
-      marginTop: s(28),
-    },
-    pickerTitle: {
-      marginTop: s(12),
-    },
+    // Design board .pp: 14px muted, line height 21, 14 below.
     secondTitle: {
       color: palette.muted,
-      fontSize: s.font(20),
-      lineHeight: s.font(30),
-      marginTop: s(4),
-    },
-    grid: {
-      marginTop: s(24),
+      fontSize: s.font(14),
+      lineHeight: s.line(21),
+      marginBottom: s(14),
     },
     spacer: {
       flex: 1,

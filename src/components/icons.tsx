@@ -91,6 +91,26 @@ export function CheckIcon(props: IconProps) {
   );
 }
 
+/** Back (Lucide "chevron-left"). */
+export function ChevronLeftIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="m15 18-6-6 6-6" />
+    </StrokeIcon>
+  );
+}
+
+/** History (Lucide "history"): a clock with a turning-back arrow. */
+export function HistoryIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <Path d="M3 3v5h5" />
+      <Path d="M12 7v5l4 2" />
+    </StrokeIcon>
+  );
+}
+
 export function ChevronRightIcon(props: IconProps) {
   return (
     <StrokeIcon {...props}>
@@ -188,28 +208,6 @@ export function ClockIcon(props: IconProps) {
   );
 }
 
-export function ContactBookIcon(props: IconProps) {
-  return (
-    <StrokeIcon {...props}>
-      <Path d="M16 2v2M8 2v2" />
-      <Path d="M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
-      <Circle cx="12" cy="11" r="3" />
-      <Path d="M7 18a5 5 0 0 1 10 0" />
-    </StrokeIcon>
-  );
-}
-
-/** SIM card with its chip. */
-export function SimCardIcon(props: IconProps) {
-  return (
-    <StrokeIcon {...props}>
-      <Path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" />
-      <Path d="M8 11h8v7H8z" />
-      <Path d="M12 11v7M8 14.5h8" />
-    </StrokeIcon>
-  );
-}
-
 /** Language picker. */
 export function GlobeIcon(props: IconProps) {
   return (
@@ -227,6 +225,94 @@ export function GearIcon(props: IconProps) {
     <StrokeIcon {...props}>
       <Circle cx="12" cy="12" r="3" />
       <Path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+    </StrokeIcon>
+  );
+}
+
+/** A shop front (the shop owner role). */
+export function StoreIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="M2 7l4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7" />
+      <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+      <Path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4" />
+      <Path d="M2 7h20" />
+      <Path d="M22 7v3a2 2 0 0 1-2 2 2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7" />
+    </StrokeIcon>
+  );
+}
+
+/** Notifications. */
+export function BellIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="M10.27 21a2 2 0 0 0 3.46 0" />
+      <Path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33" />
+    </StrokeIcon>
+  );
+}
+
+/** A khata book (the customer's list of khatas). */
+export function BookIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="M12 7v14" />
+      <Path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
+    </StrokeIcon>
+  );
+}
+
+/** A mobile phone (Lucide "smartphone"). */
+export function PhoneIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" />
+      <Path d="M12 18h.01" />
+    </StrokeIcon>
+  );
+}
+
+/** A QR code (Lucide "qr-code"). */
+export function QrCodeIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="M4 3h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
+      <Path d="M16 3h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
+      <Path d="M4 15h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z" />
+      <Path d="M21 16h-3a2 2 0 0 0-2 2v3" />
+      <Path d="M21 21v.01" />
+      <Path d="M12 7v3a2 2 0 0 1-2 2H7" />
+      <Path d="M3 12h.01" />
+      <Path d="M12 3h.01" />
+      <Path d="M12 16v.01" />
+      <Path d="M16 12h1" />
+      <Path d="M21 12v.01" />
+      <Path d="M12 21v-1" />
+    </StrokeIcon>
+  );
+}
+
+/** Scan a code (Lucide "scan-line"). */
+export function ScanIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="M3 7V5a2 2 0 0 1 2-2h2" />
+      <Path d="M17 3h2a2 2 0 0 1 2 2v2" />
+      <Path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+      <Path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+      <Path d="M7 12h10" />
+    </StrokeIcon>
+  );
+}
+
+/** A person with a plus (Lucide "user-plus"): someone asking to join. */
+export function UserPlusIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <Circle cx="9" cy="7" r="4" />
+      <Path d="M19 8v6" />
+      <Path d="M22 11h-6" />
     </StrokeIcon>
   );
 }
@@ -251,5 +337,29 @@ export function GoogleLogo({ size = 20 }: { size?: number }) {
         fill="#EA4335"
       />
     </Svg>
+  );
+}
+
+/** Lucide "wallet": the customer's Kaapy wallet and online payments. */
+export function WalletIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
+      <Path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
+    </StrokeIcon>
+  );
+}
+
+/** Lucide "landmark": a bank (the shop's bank account). */
+export function BankIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="M10 18v-7" />
+      <Path d="M11.12 2.198a2 2 0 0 1 1.76.006l7.866 3.847c.476.233.31.949-.22.949H3.474c-.53 0-.695-.716-.22-.949z" />
+      <Path d="M14 18v-7" />
+      <Path d="M18 18v-7" />
+      <Path d="M3 22h18" />
+      <Path d="M6 18v-7" />
+    </StrokeIcon>
   );
 }

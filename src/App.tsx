@@ -1,9 +1,16 @@
-import { DefaultTheme, NavigationContainer, type Theme } from '@react-navigation/native';
+import {
+  DefaultTheme,
+  NavigationContainer,
+  type Theme,
+} from '@react-navigation/native';
 import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AppIntro } from './animations/AppIntro';
+import { SuccessProvider } from './animations/Success';
 import { AuthProvider } from './auth';
 import { ToastProvider } from './components/Toast';
+import { CustomerSessionProvider } from './customer/CustomerSession';
 import { RootNavigator } from './navigation';
 import { palette } from './theme/theme';
 
@@ -22,15 +29,20 @@ const navigationTheme: Theme = {
 function App() {
   return (
     <AuthProvider>
-      <SafeAreaProvider>
-        <ToastProvider>
-          {/* Every screen uses the light background, so status bar icons stay dark. */}
-          <StatusBar barStyle="dark-content" />
-          <NavigationContainer theme={navigationTheme}>
-            <RootNavigator />
-          </NavigationContainer>
-        </ToastProvider>
-      </SafeAreaProvider>
+      <CustomerSessionProvider>
+        <SafeAreaProvider>
+          <ToastProvider>
+            <SuccessProvider>
+              {/* Every screen uses the light background, so status bar icons stay dark. */}
+              <StatusBar barStyle="dark-content" />
+              <NavigationContainer theme={navigationTheme}>
+                <RootNavigator />
+              </NavigationContainer>
+              <AppIntro />
+            </SuccessProvider>
+          </ToastProvider>
+        </SafeAreaProvider>
+      </CustomerSessionProvider>
     </AuthProvider>
   );
 }

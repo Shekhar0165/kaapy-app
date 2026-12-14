@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import type { PressableProps, StyleProp, ViewStyle } from 'react-native';
 
 import { fonts, palette, radius, sizes } from '../theme/theme';
+import { ScalePressable } from '../animations/motion';
 import { useScale } from '../theme/useScale';
 
 type Props = Omit<PressableProps, 'style'> & {
@@ -17,7 +18,7 @@ export function SecondaryButton({ label, icon, fontSize = 17, style, disabled, .
   const { s } = useScale();
 
   return (
-    <Pressable
+    <ScalePressable
       accessibilityRole="button"
       accessibilityState={{ disabled: Boolean(disabled) }}
       disabled={disabled}
@@ -32,22 +33,23 @@ export function SecondaryButton({ label, icon, fontSize = 17, style, disabled, .
     >
       {icon}
       <Text style={[styles.text, fonts.bold, { fontSize: s.font(fontSize), lineHeight: s.line(fontSize + 5) }]}>{label}</Text>
-    </Pressable>
+    </ScalePressable>
   );
 }
 
 const styles = StyleSheet.create({
   button: {
     alignItems: 'center',
-    backgroundColor: palette.surface,
-    borderColor: palette.border,
+    // Green and gold: outlined in the brand green.
+    backgroundColor: 'transparent',
+    borderColor: palette.accent,
     borderRadius: radius.button,
-    borderWidth: 1.5,
+    borderWidth: 2,
     flexDirection: 'row',
     justifyContent: 'center',
   },
   text: {
-    color: palette.text,
+    color: palette.accent,
     flexShrink: 1,
     textAlign: 'center',
   },

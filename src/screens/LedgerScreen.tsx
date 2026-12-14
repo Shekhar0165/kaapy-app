@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FadeIn, motion } from '../animations/motion';
+import { PopOnChange } from '../animations/PopOnChange';
 import type { NotificationStatus } from '../api/notifications';
 import type { ApiTransaction } from '../api/transactions';
 import { BackButton } from '../components/BackButton';
@@ -20,10 +22,11 @@ import { PrimaryButton } from '../components/PrimaryButton';
 import { SectionLabel } from '../components/SectionLabel';
 import { useLedger } from '../hooks/useLedger';
 import type { CustomersStackParamList } from '../navigation';
-import { entryColors, fonts, palette, radius } from '../theme/theme';
+import { entryColors, fonts, palette, raisesBalance } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
 import { formatIstTime, istDayKey, istDayLabel } from '../utils/datetime';
 import { firstName, formatPhone } from '../utils/format';
+import { shopEntryTitle } from '../utils/entryText';
 import { formatPaise } from '../utils/money';
 import { t } from '../i18n';
 import { useTranslation } from 'react-i18next';
@@ -41,6 +44,7 @@ function balanceHeadline(name: string, balance: number): string {
 // Small, quiet status under each entry. Never red, never an error icon.
 // 'skipped' (messages turned off in Settings) and 'unknown' show nothing.
 const NOTIFICATION_LABELS: Record<NotificationStatus, { key: string; tone: 'muted' | 'teal' } | null> = {
+  app_sent: { key: 'ledger.status.appSent', tone: 'teal' },
   email_sent: { key: 'ledger.status.emailSent', tone: 'teal' },
   not_delivered: { key: 'ledger.status.notDelivered', tone: 'muted' },
   pending: { key: 'ledger.status.sending', tone: 'muted' },
@@ -80,7 +84,7 @@ export function LedgerScreen({ navigation, route }: Props) {
   if (!customer) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <View style={styles.content}>
+        <View style={[styles.content, styles.fallback]}>
           <BackButton onPress={navigation.goBack} />
           {status === 'loading' ? (
             <ActivityIndicator accessibilityLabel={t('ledger.loadingCustomer')} color={palette.accent} style={styles.loading} />
@@ -99,26 +103,40 @@ export function LedgerScreen({ navigation, route }: Props) {
 
   const header = (
     <View>
-      <CustomerHeader
-        detail={customer.email}
-        name={customer.name}
-        onBack={navigation.goBack}
-        subtitle={formatPhone(customer.phone)}
-        tone={customer.tone}
-      />
+      <FadeIn distance={12}>
+        <CustomerHeader
+          detail={customer.email}
+          name={customer.name}
+          onBack={navigation.goBack}
+          subtitle={formatPhone(customer.phone)}
+          tone={customer.tone}
+        />
+      </FadeIn>
 
-      <View accessible style={styles.balanceCard}>
-        <Text style={styles.balanceLabel}>{balanceHeadline(customer.name, customer.balance)}</Text>
-        <Text
-          adjustsFontSizeToFit
-          numberOfLines={1}
-          style={[styles.balanceAmount, customer.balance <= 0 && styles.balanceAmountSettled]}
-        >
-          {formatPaise(customer.balance)}
-        </Text>
+      <FadeIn delay={motion.stagger} from="scale">
+      <View accessible style={styles.big}>
+        <Text style={styles.balanceLabel}>{balanceHeadline(customer.name, customer.shopBalance)}</Text>
+        <PopOnChange style={styles.balanceAmountWrap} value={customer.shopBalance}>
+          <Text
+            adjustsFontSizeToFit
+            numberOfLines={1}
+            style={[styles.balanceAmount, customer.shopBalance <= 0 && styles.balanceAmountSettled]}
+          >
+            {formatPaise(customer.shopBalance)}
+          </Text>
+        </PopOnChange>
+        {/* Kaapy-paid udhaar the shop withdrew: its money is received; the customer pays Kaapy back. */}
+        {customer.receivedFromKaapy > 0 ? (
+          <Text style={styles.balanceNote}>
+            {t('ledger.receivedFromKaapy', { amount: formatPaise(customer.receivedFromKaapy), name: firstName(customer.name) })}
+          </Text>
+        ) : null}
       </View>
+      </FadeIn>
 
-      <SectionLabel style={styles.sectionLabel}>{t('ledger.entries')}</SectionLabel>
+      <FadeIn delay={motion.stagger * 3} distance={12}>
+        <SectionLabel>{t('ledger.entries')}</SectionLabel>
+      </FadeIn>
     </View>
   );
 
@@ -165,7 +183,9 @@ export function LedgerScreen({ navigation, route }: Props) {
           />
         }
         renderItem={({ item, index, section }) => (
-          <EntryRow entry={item} isLast={index === section.data.length - 1} s={s} styles={styles} />
+          <FadeIn delay={Math.min(index, 8) * motion.stagger} distance={12}>
+            <EntryRow entry={item} hideBalance={customer.receivedFromKaapy > 0 || customer.shopBalance !== customer.balance} isLast={index === section.data.length - 1} s={s} styles={styles} />
+          </FadeIn>
         )}
         renderSectionHeader={({ section }) => (
           <Text accessibilityRole="header" style={styles.dayHeader}>
@@ -177,15 +197,17 @@ export function LedgerScreen({ navigation, route }: Props) {
         stickySectionHeadersEnabled={false}
       />
 
-      <View style={[styles.bottomBar, { paddingBottom: Math.max(s(24), insets.bottom) }]}>
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(s(26), insets.bottom) }]}>
+        {/* You gave is orange, You got green: the two never look alike. */}
         <PrimaryButton
+          color={entryColors.gave.main}
           icon={<ArrowUpRightIcon color={palette.onAccent} size={s(20)} strokeWidth={2.4} />}
           label={t('entry.youGave')}
           onPress={() => navigation.navigate('AddEntry', { customerId, type: 'gave' })}
           style={styles.bottomButton}
         />
         <PrimaryButton
-          color={palette.teal}
+          color={entryColors.got.main}
           icon={<ArrowDownLeftIcon color={palette.onAccent} size={s(20)} strokeWidth={2.4} />}
           label={t('entry.youGot')}
           onPress={() => navigation.navigate('AddEntry', { customerId, type: 'got' })}
@@ -198,20 +220,30 @@ export function LedgerScreen({ navigation, route }: Props) {
 
 function EntryRow({
   entry,
+  hideBalance,
   isLast,
   s,
   styles,
 }: {
   entry: ApiTransaction;
+  /** Kaapy paid the shop for part of this khata: the running balance is the customer's, not the shop's, so it is left out. */
+  hideBalance: boolean;
   isLast: boolean;
   s: Scale;
   styles: ReturnType<typeof createStyles>;
 }) {
   const colors = entryColors[entry.type];
-  const Arrow = entry.type === 'gave' ? ArrowUpRightIcon : ArrowDownLeftIcon;
-  const title = entry.type === 'gave' ? t('entry.youGave') : t('entry.youGot');
+  const Arrow = raisesBalance(entry.type) ? ArrowUpRightIcon : ArrowDownLeftIcon;
+  const title = shopEntryTitle(entry.type);
   const time = formatIstTime(entry.createdAt);
-  const after = balanceLabel(entry.balanceAfter);
+  // Interest: 2% of what was owed on the 1st; the shop keeps half.
+  const detail =
+    entry.type === 'interest' && typeof entry.shopShare === 'number'
+      ? t('entry.interestShare', { amount: formatPaise(entry.shopShare) })
+      : entry.type === 'kaapy_paid'
+        ? t('entry.kaapyPaidNote')
+        : entry.note;
+  const after = hideBalance ? null : balanceLabel(entry.balanceAfter);
   const notice = NOTIFICATION_LABELS[entry.notification?.status ?? 'unknown'];
 
   return (
@@ -219,7 +251,7 @@ function EntryRow({
       accessible
       accessibilityLabel={[
         t('ledger.entryA11y', { amount: formatPaise(entry.amount), time, title }),
-        entry.note,
+        detail,
         after,
         notice ? t(notice.key) : null,
       ]
@@ -227,13 +259,13 @@ function EntryRow({
         .join('. ')}
       style={[styles.entryRow, !isLast && styles.entryDivider]}
     >
-      <View style={[styles.entryIcon, { backgroundColor: colors.soft }]}>
-        <Arrow color={colors.main} size={s(20)} strokeWidth={2.2} />
+      <View style={styles.entryIcon}>
+        <Arrow color={palette.accent} size={s(20)} strokeWidth={2.2} />
       </View>
       <View style={styles.entryCopy}>
         <Text style={styles.entryTitle}>{title}</Text>
-        <Text numberOfLines={1} style={styles.entryMeta}>
-          {entry.note ? `${time} · ${entry.note}` : time}
+        <Text numberOfLines={2} style={styles.entryMeta}>
+          {detail ? `${time} · ${detail}` : time}
         </Text>
         {notice ? (
           <Text style={[styles.notice, notice.tone === 'teal' ? styles.noticeTeal : null]}>
@@ -245,7 +277,7 @@ function EntryRow({
         <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.entryAmount, { color: colors.main }]}>
           {formatPaise(entry.amount)}
         </Text>
-        <Text style={styles.entryBalance}>{after}</Text>
+        {after ? <Text style={styles.entryBalance}>{after}</Text> : null}
       </View>
     </View>
   );
@@ -259,50 +291,60 @@ function createStyles(s: Scale) {
     },
     content: {
       flexGrow: 1,
-      paddingBottom: s(24),
+      paddingBottom: s(16),
       paddingHorizontal: s(20),
-      paddingTop: s(24),
     },
-    balanceCard: {
-      backgroundColor: palette.surface,
-      borderColor: palette.border,
-      borderRadius: radius.hero,
-      borderWidth: 1,
+    fallback: {
+      paddingTop: s(8),
+    },
+    // Design .big: muted label over a 40px centred amount.
+    big: {
+      alignItems: 'center',
       gap: s(2),
-      marginTop: s(16),
-      paddingHorizontal: s(20),
-      paddingVertical: s(18),
+      paddingBottom: s(14),
+      paddingTop: s(6),
     },
     balanceLabel: {
       color: palette.muted,
-      ...fonts.medium,
+      ...fonts.regular,
       fontSize: s.font(14),
+      textAlign: 'center',
+    },
+    balanceNote: {
+      color: palette.muted,
+      ...fonts.medium,
+      fontSize: s.font(13),
+      marginTop: s(6),
+      textAlign: 'center',
+    },
+    balanceAmountWrap: {
+      alignItems: 'center',
+      alignSelf: 'stretch',
     },
     balanceAmount: {
-      color: palette.accent,
+      color: palette.due,
       ...fonts.extraBold,
-      fontSize: s.font(38),
-      letterSpacing: -1,
+      fontSize: s.font(40),
+      textAlign: 'center',
     },
     balanceAmountSettled: {
       color: palette.teal,
     },
-    sectionLabel: {
-      marginTop: s(20),
-    },
+    // Design .cash: green tint card, green border, a green pill on the right.
+    // Design .dh
     dayHeader: {
       color: palette.muted,
-      ...fonts.semiBold,
-      fontSize: s.font(13),
+      ...fonts.bold,
+      fontSize: s.font(12),
       paddingBottom: s(2),
       paddingTop: s(14),
     },
+    // Design .r
     entryRow: {
       alignItems: 'center',
       flexDirection: 'row',
       gap: s(12),
-      minHeight: s(68),
-      paddingVertical: s(8),
+      paddingVertical: s(12),
     },
     entryDivider: {
       borderBottomColor: palette.border,
@@ -310,6 +352,7 @@ function createStyles(s: Scale) {
     },
     entryIcon: {
       alignItems: 'center',
+      backgroundColor: palette.accentSoft,
       borderRadius: s(20),
       height: s(40),
       justifyContent: 'center',
@@ -321,21 +364,21 @@ function createStyles(s: Scale) {
     },
     entryTitle: {
       color: palette.text,
-      ...fonts.bold,
+      ...fonts.semiBold,
       fontSize: s.font(15),
     },
     entryMeta: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(13),
+      fontSize: s.font(12),
     },
     entryAmountColumn: {
       alignItems: 'flex-end',
       gap: s(2),
     },
     entryAmount: {
-      ...fonts.extraBold,
-      fontSize: s.font(17),
+      ...fonts.bold,
+      fontSize: s.font(15),
     },
     notice: {
       color: palette.muted,
@@ -353,8 +396,8 @@ function createStyles(s: Scale) {
     empty: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(15),
-      lineHeight: s.line(22),
+      fontSize: s.font(14),
+      lineHeight: s.line(21),
       paddingVertical: s(24),
       textAlign: 'center',
     },
@@ -370,17 +413,16 @@ function createStyles(s: Scale) {
       paddingVertical: s(16),
     },
     footerError: {
-      color: palette.accent,
+      color: palette.danger,
       ...fonts.semiBold,
       fontSize: s.font(14),
       textAlign: 'center',
     },
+    // Design .ft
     bottomBar: {
-      backgroundColor: palette.surface,
-      borderTopColor: palette.border,
-      borderTopWidth: 1,
+      backgroundColor: palette.background,
       flexDirection: 'row',
-      gap: s(12),
+      gap: s(10),
       paddingHorizontal: s(20),
       paddingTop: s(12),
     },

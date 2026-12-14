@@ -1,18 +1,17 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PermissionsAndroid, Platform, type Permission } from 'react-native';
-import Contacts from 'react-native-contacts';
 import { checkPermission as checkLocationPermission, requestPermission } from 'react-native-nitro-geolocation';
 
 /** Set once the first-launch permissions intro has been finished (or skipped through). */
 export const PERMISSIONS_INTRO_KEY = 'permissionsIntroDone';
 
-export type PermissionStepId = 'location' | 'contacts' | 'sms' | 'phone';
+export type PermissionStepId = 'location';
 
 /**
  * - granted: allowed (for location, approximate counts).
  * - denied: the system box was shown and the owner said no.
  * - not_shown: the system answered without showing a box (blocked after earlier
- *   denials, or Android 13+ restricted settings for SMS).
+ *   denials).
  */
 export type AskResult = 'granted' | 'denied' | 'not_shown';
 
@@ -20,20 +19,16 @@ export type AskResult = 'granted' | 'denied' | 'not_shown';
 const NOT_SHOWN_WITHIN_MS = 500;
 
 const ANDROID_PERMISSIONS: Record<PermissionStepId, Permission[]> = {
-  contacts: [PermissionsAndroid.PERMISSIONS.READ_CONTACTS],
   // Fine and coarse together: one system box (Android 12+ offers "Approximate").
   location: [
     PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
     PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
   ],
-  phone: [PermissionsAndroid.PERMISSIONS.READ_PHONE_STATE],
-  sms: [PermissionsAndroid.PERMISSIONS.SEND_SMS],
 };
 
-/** iOS has no SMS sending or SIM listing, so those steps don't exist there. */
+/** The same steps on Android and iOS. */
 export function stepsForPlatform(): PermissionStepId[] {
-  if (Platform.OS === 'android') return ['location', 'contacts', 'sms', 'phone'];
-  return ['location', 'contacts'];
+  return ['location'];
 }
 
 export async function isStepGranted(step: PermissionStepId): Promise<boolean> {
@@ -42,11 +37,7 @@ export async function isStepGranted(step: PermissionStepId): Promise<boolean> {
       const checks = await Promise.all(ANDROID_PERMISSIONS[step].map((p) => PermissionsAndroid.check(p)));
       return checks.some(Boolean);
     }
-    if (step === 'location') return (await checkLocationPermission()) === 'granted';
-    if (step === 'contacts') {
-      const status = await Contacts.checkPermission();
-      return status === 'authorized' || status === 'limited';
-    }
+    return (await checkLocationPermission()) === 'granted';
   } catch {
     // Treat as not granted; the step stays and Allow will ask.
   }
@@ -63,17 +54,9 @@ export async function askStep(step: PermissionStepId): Promise<AskResult> {
     return Date.now() - startedAt < NOT_SHOWN_WITHIN_MS ? 'not_shown' : 'denied';
   }
 
-  if (step === 'location') {
-    // iOS asks only once; after "Don't Allow" only Settings can change it.
-    if ((await checkLocationPermission().catch(() => 'undetermined')) === 'denied') return 'not_shown';
-    return (await requestPermission()) === 'granted' ? 'granted' : 'denied';
-  }
-  if (step === 'contacts') {
-    if ((await Contacts.checkPermission()) === 'denied') return 'not_shown';
-    const status = await Contacts.requestPermission();
-    return status === 'authorized' || status === 'limited' ? 'granted' : 'denied';
-  }
-  return 'denied';
+  // iOS asks only once; after "Don't Allow" only Settings can change it.
+  if ((await checkLocationPermission().catch(() => 'undetermined')) === 'denied') return 'not_shown';
+  return (await requestPermission()) === 'granted' ? 'granted' : 'denied';
 }
 
 export async function isPermissionsIntroDone(): Promise<boolean> {
