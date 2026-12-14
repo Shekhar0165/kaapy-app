@@ -16,6 +16,8 @@ export function shopEntryTitle(type: LedgerEntryType): string {
       return t('entry.paidOnline');
     case 'wallet_paid':
       return t('entry.walletPaid');
+    case 'to_wallet':
+      return t('entry.movedToWallet');
   }
 }
 
@@ -34,5 +36,7 @@ export function customerEntryTitle(type: LedgerEntryType): string {
       return t('customerKhata.paidOnline');
     case 'wallet_paid':
       return t('customerKhata.walletPaid');
+    case 'to_wallet':
+      return t('customerKhata.toWallet');
   }
 }

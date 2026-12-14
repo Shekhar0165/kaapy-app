@@ -112,6 +112,7 @@ export function AddEntryScreen({ navigation, route }: Props) {
       // Keep everything the owner typed; the same clientRequestId is reused on retry.
       const { status, code, body } = parseApiError(error);
       const available = (body as { available?: unknown } | null)?.available;
+      const max = (body as { max?: unknown } | null)?.max;
       setErrorMessage(
         code === 'credit_limit' || code === 'credit_blocked'
           ? // Spent elsewhere meanwhile: what they can take now (never why).
@@ -122,6 +123,13 @@ export function AddEntryScreen({ navigation, route }: Props) {
             })
           : code === 'credit_off'
             ? t('entry.creditOff', { name: firstName(customerName) })
+          : code === 'shop_balance_low'
+            ? // Cash beyond what they owe goes into their Kaapy wallet, paid from the shop's own Kaapy balance.
+              t('entry.walletTopUpLow', {
+                balance: formatPaise(typeof available === 'number' ? available : 0),
+                max: formatPaise(typeof max === 'number' ? max : 0),
+                name: firstName(customerName),
+              })
           : status === 404
           ? t('entry.customerGone')
           : status === 400

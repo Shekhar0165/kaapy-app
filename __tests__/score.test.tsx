@@ -127,7 +127,8 @@ describe('Kaapy score screen', () => {
     expect(text).toContain('65');
     expect(text).toContain('Fair');
     expect(text).toContain('HOW YOUR SCORE WORKS');
-    expect(text).toContain('Pay the full statement in time: +3 points.');
+    expect(text).toContain('Pay back on time: use at least half your limit');
+    expect(text).toContain('up to ₹5,000');
     expect(text).toContain('December statement');
     expect(text).toContain('This month: pay ₹150 by 31 Dec');
     expect(text).toContain('Paid what was overdue: points back after 1 late month');
@@ -149,6 +150,67 @@ describe('Kaapy score screen', () => {
     expect(screen.text()).toContain('Your score starts at 75.');
     await screen.pressButton('Pay now');
     expect(navigation.navigate).toHaveBeenCalledWith('CustomerPay');
+  });
+
+  test('credit limit: next step needs, running repayment, frozen note and changes', async () => {
+    api.fetchScore.mockResolvedValue(
+      score({
+        events: [event({ delta: 2, due: null, id: 'g1', paid: null, period: null, scoreAfter: 77, type: 'good_cycle' })],
+        limit: {
+          cycle: {
+            countsAfter: '2026-12-02T10:00:00.000Z',
+            limitAtStart: 25000,
+            minUse: 12500,
+            payBy: '2026-12-31T10:00:00.000Z',
+            peakUsed: 5000,
+            startedAt: '2026-12-01T10:00:00.000Z',
+          },
+          frozenCycles: 1,
+          goodCycles: 1,
+          history: [
+            { after: 25000, before: 10000, createdAt: '2026-11-20T10:00:00.000Z', freezeCycles: null, id: 'l2', reason: 'good_cycle' },
+            { after: 10000, before: 25000, createdAt: '2026-11-01T00:10:00.000Z', freezeCycles: null, id: 'l1', reason: 'late_bill' },
+          ],
+          limit: 25000,
+          max: 500000,
+          next: {
+            limit: 50000,
+            requirements: [
+              { have: 77, key: 'score', need: 78, ok: false },
+              { have: 1, key: 'cycles', need: 2, ok: false },
+              { have: 20, key: 'age', need: 14, ok: true },
+            ],
+          },
+        },
+        score: 77,
+      }),
+    );
+    const screen = await renderScreen();
+    const text = screen.text();
+    expect(text).toContain('YOUR CREDIT LIMIT');
+    expect(text).toContain('₹250 limit');
+    expect(text).toContain('Up to ₹5,000');
+    expect(text).toContain('Next: ₹500');
+    expect(text).toContain('Kaapy score 78+ (now 77)');
+    expect(text).toContain('On-time repayments: 1 of 2');
+    expect(text).toContain('Kaapy account 14 days old (now 20)');
+    expect(text).toContain('your next 1 on-time repayments');
+    expect(text).toContain('use at least ₹125, keep it for 1 day or more, and pay everything back by 31 Dec');
+    expect(text).toContain('Paid back on time · 20 Nov');
+    expect(text).toContain('₹100 → ₹250');
+    expect(text).toContain('Bill not paid · 1 Nov');
+    expect(text).toContain('₹250 → ₹100');
+    expect(text).toContain('Paid back on time');
+    expect(text).toContain('+2');
+  });
+
+  test('credit limit at the top step', async () => {
+    api.fetchScore.mockResolvedValue(
+      score({ limit: { cycle: null, frozenCycles: 0, goodCycles: 12, history: [], limit: 500000, max: 500000, next: null } }),
+    );
+    const screen = await renderScreen();
+    expect(screen.text()).toContain('₹5,000 limit');
+    expect(screen.text()).toContain('You have the highest limit. Well done!');
   });
 
   test('a failed load offers Try again', async () => {

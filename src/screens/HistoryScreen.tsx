@@ -469,7 +469,13 @@ export function customerHistoryRow(item: CustomerHistoryItem): HistoryRowData {
   }
   // Taking udhaar, interest, and Kaapy paying the shop for them all raise what they owe.
   const owed = item.type === 'gave' || item.type === 'interest' || item.type === 'kaapy_paid';
-  const note = item.note || (item.type === 'kaapy_paid' ? translate('customerKhata.kaapyPaidNote') : null);
+  const note =
+    item.note ||
+    (item.type === 'kaapy_paid'
+      ? translate('customerKhata.kaapyPaidNote')
+      : item.type === 'to_wallet'
+        ? translate('customerKhata.toWalletNote')
+        : null);
   return {
     amount: item.amount,
     color: owed ? palette.due : palette.teal,

@@ -206,7 +206,12 @@ function EntryRow({
   const colors = entryColors[entry.type];
   const Arrow = raisesBalance(entry.type) ? ArrowUpRightIcon : ArrowDownLeftIcon;
   const title = customerEntryTitle(entry.type);
-  const note = entry.type === 'kaapy_paid' ? t('customerKhata.kaapyPaidNote') : entry.note;
+  const note =
+    entry.type === 'kaapy_paid'
+      ? t('customerKhata.kaapyPaidNote')
+      : entry.type === 'to_wallet'
+        ? t('customerKhata.toWalletNote')
+        : entry.note;
   const time = formatIstTime(entry.createdAt);
   const after = balanceLabel(entry.balanceAfter);
 

@@ -116,7 +116,7 @@ export type EntryType = 'gave' | 'got';
  * interest, "Paid by Kaapy" (a cash-out), "Paid online" (the customer paid
  * through Kaapy) and "Paid from Kaapy wallet" (the customer's prepaid money).
  */
-export type LedgerEntryType = EntryType | 'interest' | 'kaapy_paid' | 'paid_online' | 'wallet_paid';
+export type LedgerEntryType = EntryType | 'interest' | 'kaapy_paid' | 'paid_online' | 'wallet_paid' | 'to_wallet';
 
 // "You gave" is money the customer owes (due); "You got" is money received (teal).
 // Interest adds to what's owed (due); Kaapy paying the khata off, an online payment
@@ -128,9 +128,11 @@ export const entryColors: Record<LedgerEntryType, { main: string; soft: string }
   kaapy_paid: { main: palette.teal, soft: palette.tealSoft },
   paid_online: { main: palette.teal, soft: palette.tealSoft },
   wallet_paid: { main: palette.teal, soft: palette.tealSoft },
+  // Extra cash moved from this khata into the customer's Kaapy wallet (no advance kept here).
+  to_wallet: { main: palette.onGold, soft: palette.goldSoft },
 };
 
-/** True when the entry raised what the customer owes (gave, interest). */
+/** True when the entry raised the khata's balance (gave, interest; to_wallet takes the advance back to 0). */
 export function raisesBalance(type: LedgerEntryType): boolean {
-  return type === 'gave' || type === 'interest';
+  return type === 'gave' || type === 'interest' || type === 'to_wallet';
 }

@@ -242,7 +242,9 @@ function EntryRow({
       ? t('entry.interestShare', { amount: formatPaise(entry.shopShare) })
       : entry.type === 'kaapy_paid'
         ? t('entry.kaapyPaidNote')
-        : entry.note;
+        : entry.type === 'to_wallet'
+          ? t('entry.toWalletNote')
+          : entry.note;
   const after = hideBalance ? null : balanceLabel(entry.balanceAfter);
   const notice = NOTIFICATION_LABELS[entry.notification?.status ?? 'unknown'];
 

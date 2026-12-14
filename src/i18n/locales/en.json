@@ -330,12 +330,15 @@
     "kaapyPaid": "Paid by Kaapy",
     "kaapyPaidNote": "you cashed out; Kaapy pays you",
     "creditOff": "{{name}} hasn't turned on Kaapy credit in their app yet, so you can't give udhaar. Payments are fine.",
+    "walletTopUpLow": "You can add money to {{name}}'s Kaapy wallet only from your own Kaapy balance, which is {{balance}} now. The most you can enter is {{max}}.",
     "creditOffLine": "{{name}} hasn't turned on Kaapy credit yet: no udhaar until they do.",
     "paidOnline": "Paid online",
     "walletPaid": "Paid from Kaapy wallet",
+    "toWallet": "{{amount}} added to your Kaapy wallet",
+    "movedToWallet": "Moved to Kaapy wallet",
+    "toWalletNote": "extra cash: the customer can spend it at any shop",
     "overSpend": "{{name}} can't take {{entered}}. Enter {{max}} or less.",
     "canSpendOnly": "{{name}} can spend {{amount}} on udhaar.",
-    "toWallet": "{{amount}} added to your Kaapy wallet",
     "fromWallet": "{{amount}} taken back from your Kaapy wallet"
   },
   "ledger": {
@@ -639,7 +642,9 @@
     "kaapyPaid": "Paid by Kaapy",
     "kaapyPaidNote": "you now owe Kaapy instead",
     "paidOnline": "You paid online",
-    "walletPaid": "Paid from your Kaapy wallet"
+    "walletPaid": "Paid from your Kaapy wallet",
+    "toWallet": "Added to your Kaapy wallet",
+    "toWalletNote": "extra cash: spend it at any shop"
   },
   "customerKhatas": {
     "title": "My khatas",
@@ -903,11 +908,11 @@
     "rules": {
       "start": "Everyone starts at 75. The best score is 100.",
       "statement": "On the 1st of every month you get a statement: everything you owe your shops and Kaapy, with that month's interest. You have until the next 1st to pay it.",
-      "onTime": "Pay the full statement in time: +3 points.",
+      "onTime": "Pay back on time: use at least half your limit, keep it at least 1 day and pay it all back within 30 days. +2 points if you pay within 7 days, +1 within 30 days (at most +5 in 30 days).",
       "late": "Not paid: −10 points the first month, −15 the second month in a row, −20 every month after that.",
       "partial": "Paid at least half: you lose only half of that.",
       "recover": "Pay what is overdue and you get those points back, minus 2 for each late month.",
-      "limit": "Your score does not change your credit limit. Shops never see it."
+      "limit": "Each on-time repayment can raise your credit limit one step, up to ₹5,000. Unpaid bills lower it. Shops never see your score."
     },
     "statementTitle": "This month's statement",
     "statementPeriod": "{{month}} statement",
@@ -925,14 +930,15 @@
       "nothing_due": "Nothing to pay"
     },
     "historyTitle": "History",
-    "empty": "Your score starts at 75. Pay each month's statement in full by the 1st to earn +3 points.",
+    "empty": "Your score starts at 75. Pay back on time to earn points.",
     "event": {
       "on_time": "Paid {{month}} statement in full",
       "partial": "Paid part of {{month}} statement",
       "late_one": "{{month}} statement not paid ({{count}} month late)",
       "late_other": "{{month}} statement not paid ({{count}} months late in a row)",
       "recovered_one": "Paid what was overdue: points back after {{count}} late month",
-      "recovered_other": "Paid what was overdue: points back after {{count}} late months"
+      "recovered_other": "Paid what was overdue: points back after {{count}} late months",
+      "good_cycle": "Paid back on time"
     },
     "eventScore": "Score {{score}}",
     "eventA11y": "{{text}}. {{delta}} points. Score {{score}}. {{date}}",
@@ -950,6 +956,35 @@
       "10": "October",
       "11": "November",
       "12": "December"
+    },
+    "limit": {
+      "title": "Your credit limit",
+      "now": "{{amount}} limit",
+      "max": "Up to {{amount}}",
+      "atMax": "You have the highest limit. Well done!",
+      "next": "Next: {{amount}}",
+      "nextHint": "Pay back on time and your limit goes up one step when all of these are met:",
+      "needs": {
+        "score": "Kaapy score {{need}}+ (now {{have}})",
+        "cycles": "On-time repayments: {{have}} of {{need}}",
+        "age": "Kaapy account {{need}} days old (now {{have}})",
+        "shops": "Paid back on time at {{need}} different shops (now {{have}})",
+        "online": "At least {{need}}% paid back online in Kaapy (now {{have}}%)"
+      },
+      "frozen": "After a partly paid bill, your next {{n}} on-time repayments won't raise your limit.",
+      "cycle": "To count: use at least {{minUse}}, keep it for 1 day or more, and pay everything back by {{date}}.",
+      "historyTitle": "Limit changes",
+      "change": "{{before}} → {{after}}",
+      "reason": {
+        "good_cycle": "Paid back on time",
+        "partial_bill": "Bill partly paid: increases paused",
+        "late_bill": "Bill not paid",
+        "late_bill_twice": "Bill not paid 2 months in a row",
+        "overdue_60_days": "Not paid for 3 months",
+        "score_below_step": "Your score went down",
+        "shop_cash_out": "A shop cashed out your khata",
+        "admin": "Changed by Kaapy"
+      }
     }
   }
 }

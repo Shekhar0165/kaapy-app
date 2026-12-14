@@ -202,3 +202,19 @@ describe('What the customer can spend, checked as the amount is typed', () => {
     expect(got.text()).not.toContain('can spend');
   });
 });
+
+describe('Cash into the customer\'s Kaapy wallet', () => {
+  test("the shop's own Kaapy balance must cover it: the refusal says how much fits", async () => {
+    customers.fetchCustomer.mockResolvedValue(customer({ credit: { available: 10000, status: 'on' } }));
+    transactions.createTransaction.mockRejectedValue(apiError(422, { available: 5000, code: 'shop_balance_low', max: 5000 }));
+    const screen = await render(
+      <AddEntryScreen navigation={makeNavigation()} route={{ params: { customerId: 'c1', type: 'got' } } as any} />,
+    );
+    await screen.type('Amount in rupees', '100');
+    await screen.pressButton('Save entry');
+    expect(transactions.createTransaction).toHaveBeenCalled();
+    expect(screen.text()).toContain(
+      "You can add money to Ramesh's Kaapy wallet only from your own Kaapy balance, which is ₹50 now. The most you can enter is ₹50.",
+    );
+  });
+});

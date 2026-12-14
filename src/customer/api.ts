@@ -492,13 +492,14 @@ export type CustomerHistoryItem =
   /**
    * type is the shop's ledger type: 'gave' = they took udhaar; 'got' = they paid the shop;
    * 'wallet_paid' = their Kaapy wallet paid the shop; 'kaapy_paid' = Kaapy paid the shop for them
-   * (they now owe Kaapy). 'paid_online' entries never appear: the 'payment' item covers them.
+   * (they now owe Kaapy); 'to_wallet' = extra cash paid at a shop went into their Kaapy wallet.
+   * 'paid_online' entries never appear: the 'payment' item covers them.
    */
   | {
       id: string;
       source: 'entry';
       at: string;
-      type: 'gave' | 'got' | 'interest' | 'wallet_paid' | 'kaapy_paid';
+      type: 'gave' | 'got' | 'interest' | 'wallet_paid' | 'kaapy_paid' | 'to_wallet';
       amount: number;
       shopId: string;
       shopName: string;
@@ -530,7 +531,8 @@ export const fetchCustomerHistory = (params: { filter?: CustomerHistoryFilter; c
 
 /** 85-100 excellent, 70-84 good, 50-69 fair, 0-49 poor. */
 export type ScoreBand = 'excellent' | 'good' | 'fair' | 'poor';
-export type ScoreEventType = 'on_time' | 'partial' | 'late' | 'recovered';
+/** good_cycle: paid back on time (a good repayment cycle). */
+export type ScoreEventType = 'on_time' | 'partial' | 'late' | 'recovered' | 'good_cycle';
 
 /** One change to the score. Money in paise. */
 export type ScoreEvent = {
@@ -576,7 +578,36 @@ export type ScoreOverdue = {
   since: string;
 } | null;
 
-/** The customer's Kaapy score (0-100, starts at 75). Information only: it never changes the limit. */
+export type LimitChangeReason =
+  | 'good_cycle'
+  | 'partial_bill'
+  | 'late_bill'
+  | 'late_bill_twice'
+  | 'overdue_60_days'
+  | 'score_below_step'
+  | 'shop_cash_out'
+  | 'admin';
+
+/** What the next limit step needs: have / need, and whether it is met. */
+export type LimitRequirement = { key: 'score' | 'cycles' | 'age' | 'shops' | 'online'; have: number; need: number; ok: boolean };
+
+/** The credit limit and how it grows. Money in paise. */
+export type LimitProgress = {
+  limit: number;
+  /** Nobody goes above it (₹5,000). */
+  max: number;
+  /** null: already at the maximum. */
+  next: { limit: number; requirements: LimitRequirement[] } | null;
+  /** On-time repayments that still won't raise the limit (after a partly paid bill). */
+  frozenCycles: number;
+  goodCycles: number;
+  /** The repayment running now: counts if at least minUse was used and it is all paid back between countsAfter and payBy. */
+  cycle: { startedAt: string; payBy: string; countsAfter: string; peakUsed: number; limitAtStart: number; minUse: number } | null;
+  /** Newest first. */
+  history: { id: string; reason: LimitChangeReason; before: number; after: number; createdAt: string; freezeCycles: number | null }[];
+};
+
+/** The customer's Kaapy score (0-100, starts at 75). Paying back on time raises it and the credit limit. */
 export type KaapyScore = {
   score: number;
   max: 100;
@@ -586,6 +617,8 @@ export type KaapyScore = {
   current: ScoreStatement | null;
   /** Newest first, the last 30. */
   events: ScoreEvent[];
+  /** The credit limit and what the next step needs (missing on older servers). */
+  limit?: LimitProgress | null;
 };
 
 /** Also checks for recovery on the spot, so a payment just made shows up at once. */

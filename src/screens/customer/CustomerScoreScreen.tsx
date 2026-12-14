@@ -21,7 +21,7 @@ import {
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { SectionLabel } from '../../components/SectionLabel';
-import { fetchScore, type KaapyScore, type ScoreEvent, type ScoreStatement } from '../../customer/api';
+import { fetchScore, type KaapyScore, type LimitProgress, type ScoreEvent, type ScoreStatement } from '../../customer/api';
 import { useCustomerSession } from '../../customer/CustomerSession';
 import type { RootStackParamList } from '../../navigation';
 import { fonts, palette, radius } from '../../theme/theme';
@@ -36,6 +36,7 @@ const RULES = ['start', 'statement', 'onTime', 'late', 'partial', 'recover', 'li
 const EVENT_COLORS: Record<ScoreEvent['type'], { main: string; soft: string }> = {
   late: { main: palette.danger, soft: palette.dangerSoft },
   on_time: { main: palette.accent, soft: palette.accentSoft },
+  good_cycle: { main: palette.accent, soft: palette.accentSoft },
   partial: { main: palette.onGold, soft: palette.goldSoft },
   recovered: { main: palette.accent, soft: palette.accentSoft },
 };
@@ -124,6 +125,13 @@ export function CustomerScoreScreen({ navigation }: Props) {
               <PrimaryButton label={t('score.pay')} onPress={() => navigation.navigate('CustomerPay')} style={styles.pay} />
             ) : null}
 
+            {score.limit ? (
+              <FadeIn delay={motion.stagger} distance={10}>
+                <SectionLabel style={styles.sectionLabel}>{t('score.limit.title')}</SectionLabel>
+                <LimitBlock limit={score.limit} />
+              </FadeIn>
+            ) : null}
+
             <FadeIn delay={motion.stagger} distance={10}>
               <SectionLabel style={styles.sectionLabel}>{t('score.statementTitle')}</SectionLabel>
               {score.current ? (
@@ -159,6 +167,63 @@ export function CustomerScoreScreen({ navigation }: Props) {
         )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/**
+ * The credit limit: now and at most, what the next step needs (ticked when
+ * met), the repayment running now and the last few changes.
+ */
+function LimitBlock({ limit }: { limit: LimitProgress }) {
+  const { s } = useScale();
+  const styles = createStyles(s);
+  const { t } = useTranslation();
+  return (
+    <View style={styles.card}>
+      <View accessible style={styles.statementHead}>
+        <Text style={styles.statementTotal}>{t('score.limit.now', { amount: formatPaise(limit.limit) })}</Text>
+        <Text style={styles.limitMax}>{t('score.limit.max', { amount: formatPaise(limit.max) })}</Text>
+      </View>
+      {limit.next ? (
+        <>
+          <Text style={styles.statementTitle}>{t('score.limit.next', { amount: formatPaise(limit.next.limit) })}</Text>
+          <Text style={styles.cardNote}>{t('score.limit.nextHint')}</Text>
+          {limit.next.requirements.map((item) => (
+            <View accessible key={item.key} style={styles.rule}>
+              <View style={[styles.need, item.ok ? styles.needMet : null]}>
+                {item.ok ? <CheckIcon color={palette.accent} size={s(12)} /> : null}
+              </View>
+              <Text style={[styles.ruleText, item.ok ? styles.needMetText : null]}>
+                {t(`score.limit.needs.${item.key}`, { have: item.have, need: item.need })}
+              </Text>
+            </View>
+          ))}
+        </>
+      ) : (
+        <Text style={styles.cardNote}>{t('score.limit.atMax')}</Text>
+      )}
+      {limit.frozenCycles > 0 ? <Text style={styles.limitNote}>{t('score.limit.frozen', { n: limit.frozenCycles })}</Text> : null}
+      {limit.cycle ? (
+        <Text style={styles.limitNote}>
+          {t('score.limit.cycle', { date: formatIstDayMonth(limit.cycle.payBy), minUse: formatPaise(limit.cycle.minUse) })}
+        </Text>
+      ) : null}
+      {limit.history.length > 0 ? (
+        <>
+          <Text style={[styles.statementTitle, styles.limitHistoryTitle]}>{t('score.limit.historyTitle')}</Text>
+          {limit.history.slice(0, 5).map((change) => (
+            <View accessible key={change.id} style={styles.kv}>
+              <Text style={[styles.kvLabel, styles.limitReason]}>
+                {t(`score.limit.reason.${change.reason}`)} · {formatIstDayMonth(change.createdAt)}
+              </Text>
+              <Text style={[styles.kvValue, change.after > change.before ? styles.limitUp : change.after < change.before ? styles.limitDown : null]}>
+                {t('score.limit.change', { after: formatPaise(change.after), before: formatPaise(change.before) })}
+              </Text>
+            </View>
+          ))}
+        </>
+      ) : null}
+    </View>
   );
 }
 
@@ -210,7 +275,7 @@ export function ScoreEventRow({ event, isLast }: { event: ScoreEvent; isLast?: b
       ? t('score.paidOf', { due: formatPaise(event.due), paid: formatPaise(event.paid) })
       : null;
   const Icon =
-    event.type === 'on_time' ? CheckIcon : event.type === 'recovered' ? ArrowUpRightIcon : event.type === 'late' ? ArrowDownLeftIcon : ClockIcon;
+    event.type === 'on_time' || event.type === 'good_cycle' ? CheckIcon : event.type === 'recovered' ? ArrowUpRightIcon : event.type === 'late' ? ArrowDownLeftIcon : ClockIcon;
   const deltaColor = event.delta > 0 ? styles.deltaUp : event.delta < 0 ? styles.deltaDown : styles.deltaFlat;
   return (
     <View
@@ -287,7 +352,35 @@ function createStyles(s: Scale) {
     outcomeDone: { backgroundColor: palette.accentSoft, color: palette.accent },
     outcomeOpen: { backgroundColor: palette.goldSoft, color: palette.onGold },
     outcomeLate: { backgroundColor: palette.dangerSoft, color: palette.danger },
-    kv: { flexDirection: 'row', justifyContent: 'space-between' },
+    kv: { flexDirection: 'row', gap: s(8), justifyContent: 'space-between' },
+    limitMax: { color: palette.muted, ...fonts.semiBold, fontSize: s.font(13) },
+    limitNote: {
+      backgroundColor: palette.goldSoft,
+      borderRadius: radius.card,
+      color: palette.onGold,
+      ...fonts.semiBold,
+      fontSize: s.font(13),
+      lineHeight: s.line(19),
+      overflow: 'hidden',
+      paddingHorizontal: s(12),
+      paddingVertical: s(8),
+    },
+    limitHistoryTitle: { marginTop: s(6) },
+    limitReason: { flex: 1 },
+    limitUp: { color: palette.accent },
+    limitDown: { color: palette.danger },
+    need: {
+      alignItems: 'center',
+      borderColor: palette.border,
+      borderRadius: s(9),
+      borderWidth: 1.5,
+      height: s(18),
+      justifyContent: 'center',
+      marginTop: s.line(2),
+      width: s(18),
+    },
+    needMet: { backgroundColor: palette.accentSoft, borderColor: palette.accent },
+    needMetText: { color: palette.muted },
     kvLabel: { color: palette.muted, ...fonts.regular, fontSize: s.font(14) },
     kvValue: { color: palette.text, ...fonts.semiBold, fontSize: s.font(14) },
     row: { alignItems: 'center', flexDirection: 'row', gap: s(12), paddingVertical: s(12) },

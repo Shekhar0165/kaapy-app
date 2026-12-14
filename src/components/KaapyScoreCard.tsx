@@ -47,6 +47,8 @@ export function scoreEventText(event: ScoreEvent): string {
       return t('score.event.partial', { month });
     case 'late':
       return t('score.event.late', { count: Math.max(1, event.lateMonths ?? 1), month });
+    case 'good_cycle':
+      return t('score.event.good_cycle');
     default:
       return t('score.event.recovered', { count: Math.max(1, event.lateMonths ?? 1) });
   }
