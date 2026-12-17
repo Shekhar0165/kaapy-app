@@ -1,0 +1,4 @@
+<resources>
+    <!-- Brand green: the splash and the window behind the app while it loads. -->
+    <color name="brand_green">#0B6B4D</color>
+</resources>

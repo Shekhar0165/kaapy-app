@@ -1,12 +1,13 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { friendlyErrorMessage } from '../../api/errors';
 import { FadeIn, motion } from '../../animations/motion';
 import { useSuccess } from '../../animations/Success';
+import { AmountCard } from '../../components/AmountCard';
 import { Chips } from '../../components/Chips';
 import { FormInput } from '../../components/FormInput';
 import { FormMessage } from '../../components/FormMessage';
@@ -14,6 +15,7 @@ import { CheckIcon, ClockIcon } from '../../components/icons';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { SectionLabel } from '../../components/SectionLabel';
+import { Bone, BoneCard, Skeleton } from '../../components/Skeleton';
 import {
   createPaymentOrder,
   fetchPayments,
@@ -182,7 +184,38 @@ export function CustomerPayScreen({ navigation }: Props) {
               <PrimaryButton label={t('common.tryAgain')} onPress={load} />
             </View>
           ) : (
-            <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} style={styles.loading} />
+            <Skeleton label={t('common.loading')} style={styles.skeleton}>
+              {/* What they owe, each part, the amount field and chips, then the pay button. */}
+              <BoneCard style={styles.skeletonHero}>
+                <Bone width="35%" />
+                <Bone height={38} width="55%" />
+                <Bone height={24} round={12} width="35%" />
+              </BoneCard>
+              <Bone height={11} style={styles.sectionLabel} width="30%" />
+              <View style={styles.card}>
+                {[0, 1].map((index) => (
+                  <View key={index} style={[styles.row, index === 1 && styles.rowLast]}>
+                    <View style={styles.skeletonRowCopy}>
+                      <Bone width="55%" />
+                    </View>
+                    <Bone width={s(60)} />
+                  </View>
+                ))}
+              </View>
+              <View style={styles.skeletonParagraph}>
+                <Bone height={13} />
+                <Bone height={13} width="70%" />
+              </View>
+              <Bone height={58} round={radius.input} style={styles.field} />
+              <View style={styles.skeletonChips}>
+                <Bone height={32} round={16} width={s(84)} />
+                <Bone height={32} round={16} width={s(64)} />
+                <Bone height={32} round={16} width={s(64)} />
+                <Bone height={32} round={16} width={s(64)} />
+              </View>
+              <View style={styles.spacer} />
+              <Bone height={54} round={radius.button} style={styles.payButton} />
+            </Skeleton>
           )}
         </View>
       </SafeAreaView>
@@ -202,17 +235,19 @@ export function CustomerPayScreen({ navigation }: Props) {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {header}
 
-        {/* The board's green hero: what is owed in total, the wallet in gold. */}
-        <FadeIn accessible from="scale" style={styles.hero}>
-          <Text style={styles.heroLabel}>{t('pay.totalDue')}</Text>
-          <Text adjustsFontSizeToFit numberOfLines={1} style={styles.heroAmount}>
-            {formatPaise(due.total)}
-          </Text>
-          {summary.wallet > 0 ? (
-            <View style={styles.walletPill}>
-              <Text style={styles.walletPillText}>{t('pay.wallet', { amount: formatPaise(summary.wallet) })}</Text>
-            </View>
-          ) : null}
+        {/* What is owed in total, the wallet in gold. */}
+        <FadeIn from="scale">
+          <AmountCard
+            amount={formatPaise(due.total)}
+            label={t('pay.totalDue')}
+            tone={due.total > 0 ? 'due' : 'good'}
+          >
+            {summary.wallet > 0 ? (
+              <View style={styles.walletPill}>
+                <Text style={styles.walletPillText}>{t('pay.wallet', { amount: formatPaise(summary.wallet) })}</Text>
+              </View>
+            ) : null}
+          </AmountCard>
         </FadeIn>
 
         {enabled ? null : (
@@ -293,17 +328,21 @@ export function CustomerPayScreen({ navigation }: Props) {
           <View style={styles.history}>
             <SectionLabel style={styles.sectionLabel}>{t('pay.recent')}</SectionLabel>
             {recent.map((payment, index) => (
-              <PaymentRow isLast={index === recent.length - 1} key={payment.id} payment={payment} />
+              <PaymentRow
+                isLast={index === recent.length - 1}
+                key={payment.id}
+                onPress={payment.ref ? () => navigation.navigate('TransactionDetails', { ref: payment.ref! }) : undefined}
+                payment={payment}
+              />
             ))}
             {(payments?.length ?? 0) > RECENT_COUNT ? (
-              <Text
+              <Pressable
                 accessibilityRole="button"
                 onPress={() => navigation.navigate('CustomerPayments')}
-                style={styles.link}
-                suppressHighlighting
+                style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
               >
-                {t('pay.seeAll')}
-              </Text>
+                <Text style={styles.link}>{t('pay.seeAll')}</Text>
+              </Pressable>
             ) : null}
           </View>
         ) : null}
@@ -378,19 +417,15 @@ function createStyles(s: Scale) {
     content: { flexGrow: 1, paddingBottom: s(16), paddingHorizontal: s(20) },
     title: { color: palette.text, ...fonts.bold, fontSize: s.font(20), lineHeight: s.line(26), marginBottom: s(8) },
     paragraph: { color: palette.muted, ...fonts.regular, fontSize: s.font(14), lineHeight: s.line(21), marginBottom: s(14) },
-    // Design .hero
-    hero: { backgroundColor: palette.accent, borderRadius: radius.hero, marginBottom: s(12), padding: s(18) },
-    heroLabel: { color: 'rgba(255,255,255,0.85)', ...fonts.medium, fontSize: s.font(14) },
-    heroAmount: { color: palette.onAccent, ...fonts.extraBold, fontSize: s.font(38), marginTop: s(2) },
     walletPill: {
       alignSelf: 'flex-start',
       backgroundColor: palette.gold,
       borderRadius: radius.pill,
-      marginTop: s(8),
+      marginTop: s(2),
       paddingHorizontal: s(10),
       paddingVertical: s(5),
     },
-    walletPillText: { color: palette.onGold, ...fonts.bold, fontSize: s.font(12) },
+    walletPillText: { color: palette.onGold, ...fonts.bold, fontSize: s.font(13) },
     notice: {
       backgroundColor: palette.goldSoft,
       borderColor: palette.gold,
@@ -424,7 +459,7 @@ function createStyles(s: Scale) {
     rowLast: { borderBottomWidth: 0 },
     rowCopy: { flex: 1, gap: s(2) },
     rowLabel: { color: palette.text, ...fonts.semiBold, fontSize: s.font(15) },
-    rowNote: { color: palette.muted, ...fonts.regular, fontSize: s.font(12) },
+    rowNote: { color: palette.muted, ...fonts.regular, fontSize: s.font(13) },
     rowDue: { color: palette.due, ...fonts.bold, fontSize: s.font(15) },
     rowPaid: { color: palette.teal, ...fonts.bold, fontSize: s.font(15) },
     field: { marginBottom: s(10) },
@@ -432,8 +467,14 @@ function createStyles(s: Scale) {
     spacer: { flex: 1, minHeight: s(12) },
     payButton: { marginTop: s(4) },
     history: { marginTop: s(24) },
-    link: { color: palette.accent, ...fonts.bold, fontSize: s.font(14), paddingVertical: s(12) },
-    loading: { marginTop: s(32) },
+    linkButton: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: s(44), paddingVertical: s(8) },
+    link: { color: palette.accent, ...fonts.bold, fontSize: s.font(14), lineHeight: s.line(20) },
+    pressed: { opacity: 0.7 },
+    skeleton: { flex: 1 },
+    skeletonHero: { gap: s(8), marginBottom: s(12) },
+    skeletonRowCopy: { flex: 1 },
+    skeletonParagraph: { gap: s(8), marginBottom: s(14) },
+    skeletonChips: { flexDirection: 'row', gap: s(8) },
     errorState: { gap: s(12), paddingTop: s(16) },
     doneIcon: {
       alignItems: 'center',

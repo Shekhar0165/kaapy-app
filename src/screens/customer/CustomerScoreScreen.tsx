@@ -1,6 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -21,6 +21,7 @@ import {
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { SectionLabel } from '../../components/SectionLabel';
+import { Bone, Skeleton } from '../../components/Skeleton';
 import { fetchScore, type KaapyScore, type LimitProgress, type ScoreEvent, type ScoreStatement } from '../../customer/api';
 import { useCustomerSession } from '../../customer/CustomerSession';
 import type { RootStackParamList } from '../../navigation';
@@ -105,7 +106,35 @@ export function CustomerScoreScreen({ navigation }: Props) {
               <PrimaryButton label={t('common.tryAgain')} onPress={refresh} />
             </View>
           ) : (
-            <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} style={styles.loading} />
+            <Skeleton label={t('common.loading')}>
+              {/* The gauge and band, then this month's statement and how the score works. */}
+              <View style={styles.hero}>
+                <Bone height={120} round={110} style={styles.skeletonGauge} width={s(220)} />
+                <Bone height={22} round={11} width={s(80)} />
+              </View>
+              <Bone height={11} style={styles.skeletonLabel} width="35%" />
+              <View style={styles.card}>
+                <View style={styles.statementHead}>
+                  <View style={styles.skeletonGrow}>
+                    <Bone height={15} width="55%" />
+                  </View>
+                  <Bone height={18} round={9} width={s(56)} />
+                </View>
+                <Bone height={28} width="40%" />
+                {[0, 1, 2].map((index) => (
+                  <View key={index} style={styles.kv}>
+                    <Bone width="40%" />
+                    <Bone width={s(56)} />
+                  </View>
+                ))}
+              </View>
+              <Bone height={11} style={styles.skeletonLabel} width="40%" />
+              <View style={styles.card}>
+                {[0, 1, 2, 3].map((index) => (
+                  <Bone height={13} key={index} width={index === 3 ? '60%' : '100%'} />
+                ))}
+              </View>
+            </Skeleton>
           )
         ) : (
           <>
@@ -344,7 +373,7 @@ function createStyles(s: Scale) {
     outcome: {
       borderRadius: radius.pill,
       ...fonts.bold,
-      fontSize: s.font(11),
+      fontSize: s.font(13),
       overflow: 'hidden',
       paddingHorizontal: s(9),
       paddingVertical: s(3),
@@ -388,7 +417,7 @@ function createStyles(s: Scale) {
     rowIcon: { alignItems: 'center', borderRadius: s(18), height: s(36), justifyContent: 'center', width: s(36) },
     rowCopy: { flex: 1, gap: s(2) },
     rowTitle: { color: palette.text, ...fonts.semiBold, fontSize: s.font(15), lineHeight: s.line(20) },
-    rowMeta: { color: palette.muted, ...fonts.regular, fontSize: s.font(12), lineHeight: s.line(17) },
+    rowMeta: { color: palette.muted, ...fonts.regular, fontSize: s.font(13), lineHeight: s.line(17) },
     delta: {
       borderRadius: radius.pill,
       ...fonts.bold,
@@ -410,6 +439,8 @@ function createStyles(s: Scale) {
     },
     inlineError: { color: palette.danger, ...fonts.semiBold, fontSize: s.font(14), marginBottom: s(12) },
     errorState: { gap: s(12), paddingTop: s(16) },
-    loading: { marginTop: s(32) },
+    skeletonGauge: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+    skeletonLabel: { marginBottom: s(8), marginTop: s(10) },
+    skeletonGrow: { flex: 1 },
   });
 }

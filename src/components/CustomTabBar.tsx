@@ -10,6 +10,9 @@ import { fonts, palette, radius, sizes } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
 import { BarChartIcon, BellIcon, BookIcon, HistoryIcon, StoreIcon, UserIcon, UsersIcon } from './icons';
 
+/** A raised round button in the middle of the bar (the customer app's Scan), like PhonePe's. */
+export type CenterAction = { label: string; Icon: TabIcon; onPress: () => void };
+
 type TabIcon = ComponentType<{ color: string; size?: number }>;
 
 const ICONS: Record<string, TabIcon> = {
@@ -27,7 +30,7 @@ const ICONS: Record<string, TabIcon> = {
 // Nested screens that keep the tab bar visible; others (ledger, forms) use the full screen.
 const TAB_BAR_ROUTES = new Set(['Home', 'ProfileHome']);
 
-export function CustomTabBar({ state, navigation, descriptors }: BottomTabBarProps) {
+export function CustomTabBar({ state, navigation, descriptors, center }: BottomTabBarProps & { center?: CenterAction }) {
   const { s } = useScale();
   const insets = useSafeAreaInsets();
   const styles = createStyles(s);
@@ -40,7 +43,7 @@ export function CustomTabBar({ state, navigation, descriptors }: BottomTabBarPro
 
   return (
     <View accessibilityRole="tablist" style={[styles.bar, { paddingBottom: insets.bottom }]}>
-      {state.routes.map((route, index) => {
+      {state.routes.flatMap((route, index) => {
         const label = t(`tabs.${route.name}`, { defaultValue: route.name });
         const isFocused = state.index === index;
         const Icon = ICONS[route.name] ?? UsersIcon;
@@ -59,7 +62,7 @@ export function CustomTabBar({ state, navigation, descriptors }: BottomTabBarPro
           }
         }
 
-        return (
+        const tab = (
           <Pressable
             key={route.key}
             accessibilityLabel={badge !== undefined ? `${label}, ${t('tabs.unread', { number: String(badge) })}` : label}
@@ -70,17 +73,38 @@ export function CustomTabBar({ state, navigation, descriptors }: BottomTabBarPro
           >
             <TabIcon badge={badge} color={color} Icon={Icon} isFocused={isFocused} s={s} styles={styles} />
             <Text
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
-              numberOfLines={1}
+              numberOfLines={2}
               style={[styles.label, isFocused ? styles.labelActive : null]}
             >
               {label}
             </Text>
           </Pressable>
         );
+        // The centre button goes after the first half of the tabs.
+        const isMiddle = center && index === Math.floor(state.routes.length / 2) - 1;
+        return isMiddle ? [tab, <CenterButton key="center" action={center} styles={styles} s={s} />] : [tab];
       })}
     </View>
+  );
+}
+
+function CenterButton({ action, s, styles }: { action: CenterAction; s: Scale; styles: ReturnType<typeof createStyles> }) {
+  const { Icon } = action;
+  return (
+    <Pressable
+      accessibilityLabel={action.label}
+      accessibilityRole="button"
+      onPress={action.onPress}
+      style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}
+      testID="tab-center"
+    >
+      <View style={styles.centerCircle}>
+        <Icon color={palette.onAccent} size={s(28)} />
+      </View>
+      <Text numberOfLines={2} style={[styles.label, styles.centerLabel]}>
+        {action.label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -181,7 +205,9 @@ function createStyles(s: Scale) {
     label: {
       color: palette.muted,
       ...fonts.medium,
-      fontSize: s.font(11),
+      fontSize: s.font(13),
+      lineHeight: s.line(16),
+      textAlign: 'center',
     },
     badge: {
       alignItems: 'center',
@@ -199,7 +225,28 @@ function createStyles(s: Scale) {
     badgeText: {
       color: palette.onGold,
       ...fonts.bold,
-      fontSize: s.font(10),
+      fontSize: s.font(11),
+    },
+    // Raised above the bar: a green circle with a white ring, lifted half out of the bar.
+    centerCircle: {
+      alignItems: 'center',
+      backgroundColor: palette.accent,
+      borderColor: palette.surface,
+      borderRadius: s(32),
+      borderWidth: s(4),
+      elevation: 6,
+      height: s(64),
+      justifyContent: 'center',
+      marginTop: -s(30),
+      shadowColor: '#000',
+      shadowOffset: { height: 3, width: 0 },
+      shadowOpacity: 0.18,
+      shadowRadius: 6,
+      width: s(64),
+    },
+    centerLabel: {
+      color: palette.accent,
+      ...fonts.bold,
     },
     labelActive: {
       color: palette.accent,

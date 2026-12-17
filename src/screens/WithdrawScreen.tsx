@@ -1,6 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -17,19 +17,22 @@ import {
 import { FadeIn, motion, ScalePressable } from '../animations/motion';
 import { useSuccess } from '../animations/Success';
 import { FormInput } from '../components/FormInput';
+import { kycNeededPopup } from '../components/KycBanner';
+import { usePopup } from '../components/Popup';
 import { FormMessage } from '../components/FormMessage';
 import { BankIcon, CheckIcon, ChevronRightIcon } from '../components/icons';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SectionLabel } from '../components/SectionLabel';
-import type { ProfileStackParamList } from '../navigation';
-import { fonts, palette, radius } from '../theme/theme';
+import { Bone, Skeleton } from '../components/Skeleton';
+import type { RootStackParamList } from '../navigation';
+import { fonts, palette, radius, sizes } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
 import { formatIstDateTime } from '../utils/datetime';
 import { uuidV4 } from '../utils/id';
 import { formatPaise, parseRupeesToPaise, sanitizeRupeeInput } from '../utils/money';
 
-type Props = NativeStackScreenProps<ProfileStackParamList, 'Withdraw'>;
+type Props = NativeStackScreenProps<RootStackParamList, 'Withdraw'>;
 
 /** Rupees as the amount field shows them: "500", or "500.50" with paise. */
 function rupeeText(paise: number): string {
@@ -46,6 +49,7 @@ export function WithdrawScreen({ navigation }: Props) {
   const styles = createStyles(s);
   const { t } = useTranslation();
   const { celebrate } = useSuccess();
+  const { showPopup } = usePopup();
   const [list, setList] = useState<WithdrawalList | null>(null);
   const [bank, setBank] = useState<BankDetails | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -129,9 +133,12 @@ export function WithdrawScreen({ navigation }: Props) {
       load();
     } catch (failure) {
       const { code } = parseApiError(failure);
-      if (code === 'bank_details_required' || code === 'insufficient_balance') {
+      if (code === 'bank_details_required' || code === 'insufficient_balance' || code === 'kyc_required') {
         requestId.current = uuidV4();
         load();
+      }
+      if (code === 'kyc_required') {
+        showPopup(kycNeededPopup(t('kyc.requiredShop'), () => navigation.navigate('Kyc')));
       }
       setError(friendlyErrorMessage(failure, 'withdraw.failed'));
     } finally {
@@ -183,7 +190,30 @@ export function WithdrawScreen({ navigation }: Props) {
               <PrimaryButton label={t('common.tryAgain')} onPress={refresh} />
             </View>
           ) : (
-            <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} style={styles.loading} />
+            // The green balance card, amount field, bank line, Withdraw button and past withdrawals.
+            <Skeleton label={t('common.loading')}>
+              <View style={[styles.hero, styles.heroSkeleton]}>
+                <Bone height={14} onAccent width="40%" />
+                <Bone height={38} onAccent width="55%" />
+              </View>
+              <View style={styles.field}>
+                <Bone height={sizes.inputHeight} round={radius.input} />
+              </View>
+              <Bone height={44} round={radius.card} style={styles.bankLineSkeleton} />
+              <Bone style={styles.arrivesSkeleton} width="60%" />
+              <Bone height={sizes.buttonHeight} round={radius.button} style={styles.cta} />
+              <Bone style={styles.sectionLabel} width="30%" />
+              {[0, 1].map((index) => (
+                <View key={index} style={[styles.historyRow, index === 0 && styles.divider]}>
+                  <View style={styles.historyCopy}>
+                    <Bone height={15} width="55%" />
+                    <Bone width="70%" />
+                    <Bone height={18} round={9} width={s(64)} />
+                  </View>
+                  <Bone height={15} width={s(70)} />
+                </View>
+              ))}
+            </Skeleton>
           )}
         </View>
       </SafeAreaView>
@@ -295,7 +325,13 @@ export function WithdrawScreen({ navigation }: Props) {
           <Text style={styles.empty}>{t('withdraw.empty')}</Text>
         ) : (
           list.items.map((item, index) => (
-            <WithdrawalRow isLast={index === list.items.length - 1} item={item} key={item.id} styles={styles} />
+            <WithdrawalRow
+              isLast={index === list.items.length - 1}
+              item={item}
+              key={item.id}
+              onPress={item.ref ? () => navigation.navigate('TransactionDetails', { ref: item.ref! }) : undefined}
+              styles={styles}
+            />
           ))
         )}
       </ScrollView>
@@ -306,10 +342,13 @@ export function WithdrawScreen({ navigation }: Props) {
 function WithdrawalRow({
   item,
   isLast,
+  onPress,
   styles,
 }: {
   item: Withdrawal;
   isLast: boolean;
+  /** Opens the withdrawal's details (withdrawals with a transaction ID). */
+  onPress?: () => void;
   styles: ReturnType<typeof createStyles>;
 }) {
   const { t } = useTranslation();
@@ -327,12 +366,9 @@ function WithdrawalRow({
           : null
         : t('withdraw.payBy', { time: formatIstDateTime(item.payBy) });
   const status = t(`withdraw.status.${item.status}`);
-  return (
-    <View
-      accessibilityLabel={[formatPaise(item.netAmount), status, detail].filter(Boolean).join('. ')}
-      accessible
-      style={[styles.historyRow, !isLast && styles.divider]}
-    >
+  const label = [formatPaise(item.netAmount), status, detail].filter(Boolean).join('. ');
+  const content = (
+    <>
       <View style={styles.historyCopy}>
         <Text style={styles.historyTitle}>{formatIstDateTime(item.createdAt)}</Text>
         <Text numberOfLines={1} style={styles.historyMeta}>
@@ -358,6 +394,24 @@ function WithdrawalRow({
           <Text style={styles.historyMeta}>{t('withdraw.feesKept', { amount: formatPaise(item.feesDeducted) })}</Text>
         ) : null}
       </View>
+    </>
+  );
+  if (onPress) {
+    return (
+      <ScalePressable
+        accessibilityLabel={label}
+        accessibilityRole="button"
+        onPress={onPress}
+        scaleTo={0.98}
+        style={({ pressed }) => [styles.historyRow, !isLast && styles.divider, pressed && styles.historyPressed]}
+      >
+        {content}
+      </ScalePressable>
+    );
+  }
+  return (
+    <View accessibilityLabel={label} accessible style={[styles.historyRow, !isLast && styles.divider]}>
+      {content}
     </View>
   );
 }
@@ -400,7 +454,7 @@ function createStyles(s: Scale) {
       paddingHorizontal: s(10),
       paddingVertical: s(5),
     },
-    pillText: { color: palette.onAccent, ...fonts.medium, fontSize: s.font(12) },
+    pillText: { color: palette.onAccent, ...fonts.medium, fontSize: s.font(13) },
     heroNote: { color: 'rgba(255,255,255,0.85)', ...fonts.regular, fontSize: s.font(13), lineHeight: s.line(19), marginTop: s(8) },
     needsBank: {
       backgroundColor: palette.surface,
@@ -463,15 +517,16 @@ function createStyles(s: Scale) {
     empty: { color: palette.muted, ...fonts.regular, fontSize: s.font(14), paddingTop: s(12) },
     historyRow: { alignItems: 'flex-start', flexDirection: 'row', gap: s(12), paddingVertical: s(12) },
     divider: { borderBottomColor: palette.border, borderBottomWidth: 1 },
+    historyPressed: { opacity: 0.75 },
     historyCopy: { flex: 1, gap: s(2) },
     historyTitle: { color: palette.text, ...fonts.semiBold, fontSize: s.font(15) },
-    historyMeta: { color: palette.muted, ...fonts.regular, fontSize: s.font(12), lineHeight: s.line(17) },
+    historyMeta: { color: palette.muted, ...fonts.regular, fontSize: s.font(13), lineHeight: s.line(17) },
     statusRow: { flexDirection: 'row', marginVertical: s(2) },
     // Design board .st status pill.
     status: {
       borderRadius: radius.pill,
       ...fonts.bold,
-      fontSize: s.font(11),
+      fontSize: s.font(13),
       overflow: 'hidden',
       paddingHorizontal: s(9),
       paddingVertical: s(3),
@@ -483,7 +538,9 @@ function createStyles(s: Scale) {
     historyAmount: { color: palette.teal, ...fonts.bold, fontSize: s.font(15) },
     historyAmountFailed: { color: palette.muted, textDecorationLine: 'line-through' },
     spacer: { flex: 1, minHeight: s(12) },
-    loading: { marginTop: s(32) },
+    heroSkeleton: { gap: s(10) },
+    bankLineSkeleton: { marginBottom: s(8) },
+    arrivesSkeleton: { marginBottom: s(16), marginTop: s(4) },
     errorState: { gap: s(12), paddingTop: s(16) },
     doneIcon: {
       alignItems: 'center',

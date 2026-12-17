@@ -105,8 +105,27 @@ export function CustomerPhoneScreen({ navigation, route }: Props) {
     setPhoneError(undefined);
     setIsBusy(true);
     try {
-      if (useFirebase) confirmation.current = await startPhoneSignIn(e164);
-      else await startTestPhoneCode(e164);
+      confirmation.current = null;
+      if (useFirebase) {
+        try {
+          confirmation.current = await startPhoneSignIn(e164);
+        } catch (firebaseError) {
+          const firebaseCode = firebaseErrorCode(firebaseError);
+          console.warn('[CustomerPhone] Firebase could not send the SMS code:', firebaseCode, firebaseError);
+          // A bad number or too many tries is the customer's to fix; anything else (app not
+          // authorised in Firebase, no Play services, quota) tries the server's master/test code.
+          if (firebaseCode === 'auth/invalid-phone-number' || firebaseCode === 'auth/too-many-requests') {
+            throw firebaseError;
+          }
+          try {
+            await startTestPhoneCode(e164);
+          } catch {
+            throw firebaseError;
+          }
+        }
+      } else {
+        await startTestPhoneCode(e164);
+      }
       setCode('');
       setStep('code');
       setSecondsLeft(RESEND_SECONDS);
@@ -119,12 +138,28 @@ export function CustomerPhoneScreen({ navigation, route }: Props) {
 
   async function verify(entered = code) {
     if (entered.length !== CODE_LENGTH || isBusy || !e164) return;
-    if (useFirebase && !confirmation.current) return;
     setError(null);
     setIsBusy(true);
     try {
-      if (useFirebase && confirmation.current) {
-        const idToken = await confirmation.current.confirm(entered);
+      if (confirmation.current) {
+        let idToken: string;
+        try {
+          idToken = await confirmation.current.confirm(entered);
+        } catch (firebaseError) {
+          // Not the SMS code: it may be the server's MASTER_OTP (testing). If the
+          // server has none, show Firebase's own error.
+          if (firebaseErrorCode(firebaseError) !== 'auth/invalid-verification-code') throw firebaseError;
+          try {
+            await startTestPhoneCode(e164);
+            await confirmTestPhoneCode(e164, entered);
+          } catch {
+            throw firebaseError;
+          }
+          markDataChanged();
+          showToast(t('customerPhone.saved'));
+          navigation.goBack();
+          return;
+        }
         await verifyCustomerPhone(idToken);
         // The Firebase sign-in only proved the number; Kaapy keeps its own session.
         await signOutFirebase().catch(() => undefined);

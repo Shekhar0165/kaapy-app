@@ -1,6 +1,5 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import { Alert } from 'react-native';
 import * as nitroGeolocation from 'react-native-nitro-geolocation';
 
 import * as accountApi from '../src/api/account';
@@ -56,6 +55,21 @@ describe('Profile', () => {
     expect(text.toLowerCase()).not.toContain('soon');
   });
 
+  test('My shop QR code and Withdraw money come first, each opening its screen', async () => {
+    const navigation = makeNavigation();
+    const screen = await render(<ProfileScreen navigation={navigation} route={{} as any} />);
+    const text = screen.text();
+    expect(text.indexOf('My shop QR code')).toBeLessThan(text.indexOf('Shop address'));
+    expect(text.indexOf('Withdraw money')).toBeLessThan(text.indexOf('Shop address'));
+
+    await screen.press('My shop QR code: Customers scan it to join your khata');
+    expect(navigation.navigate).toHaveBeenLastCalledWith('ShopQr');
+    await screen.press('Withdraw money');
+    expect(navigation.navigate).toHaveBeenLastCalledWith('Withdraw');
+    await screen.press('Bank account');
+    expect(navigation.navigate).toHaveBeenLastCalledWith('BankAccount');
+  });
+
   test('shows the saved address as a summary', async () => {
     mockedShopApi.fetchMyShop.mockResolvedValue({
       ...baseShop,
@@ -81,18 +95,12 @@ describe('Profile', () => {
     expect(screen.text()).toContain('Sharma General Store');
   });
 
-  test('asks before logging out', async () => {
-    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  test('asks before logging out, in the popup', async () => {
     const screen = await render(<ProfileScreen navigation={makeNavigation()} route={{} as any} />);
     await screen.press('Log out');
-    expect(alertSpy).toHaveBeenCalledWith(
-      'Log out of Kaapy?',
-      undefined,
-      expect.arrayContaining([
-        expect.objectContaining({ text: 'Cancel' }),
-        expect.objectContaining({ text: 'Log out' }),
-      ]),
-    );
+    expect(screen.text()).toContain('Log out of Kaapy?');
+    await screen.pressPopupButton('Cancel');
+    expect(screen.text()).not.toContain('Log out of Kaapy?');
   });
 });
 

@@ -1,13 +1,14 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { friendlyErrorMessage } from '../../api/errors';
-import { FadeIn, motion } from '../../animations/motion';
+import { FadeIn, motion, ScalePressable } from '../../animations/motion';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { Bone, Skeleton } from '../../components/Skeleton';
 import { fetchPayments, type Payment } from '../../customer/api';
 import { useCustomerSession } from '../../customer/CustomerSession';
 import { t } from '../../i18n';
@@ -35,6 +36,8 @@ export function paymentSplitLine(payment: {
   const line = parts.filter(Boolean).join(' · ');
   return line || null;
 }
+
+const SKELETON_ROWS = 6;
 
 /** The customer's online payments, newest first (the latest 50). */
 export function CustomerPaymentsScreen({ navigation }: Props) {
@@ -80,7 +83,19 @@ export function CustomerPaymentsScreen({ navigation }: Props) {
               <PrimaryButton label={translate('common.tryAgain')} onPress={refresh} />
             </View>
           ) : (
-            <ActivityIndicator accessibilityLabel={translate('common.loading')} color={palette.accent} style={styles.loading} />
+            <Skeleton label={translate('common.loading')}>
+              {/* Payment rows: date, split and status pill on the left, amount on the right. */}
+              {Array.from({ length: SKELETON_ROWS }).map((_, index) => (
+                <View key={index} style={[styles.row, index < SKELETON_ROWS - 1 && styles.divider]}>
+                  <View style={styles.skeletonCopy}>
+                    <Bone width="55%" />
+                    <Bone height={10} width="75%" />
+                    <Bone height={18} round={9} width={s(56)} />
+                  </View>
+                  <Bone width={s(60)} />
+                </View>
+              ))}
+            </Skeleton>
           )
         }
         ListHeaderComponent={<ScreenHeader onBack={navigation.goBack} title={translate('payments.title')} />}
@@ -89,7 +104,10 @@ export function CustomerPaymentsScreen({ navigation }: Props) {
         }
         renderItem={({ item, index }) => (
           <FadeIn delay={Math.min(index, 8) * motion.stagger} distance={10}>
-            <PaymentRow payment={item} />
+            <PaymentRow
+              onPress={item.ref ? () => navigation.navigate('TransactionDetails', { ref: item.ref! }) : undefined}
+              payment={item}
+            />
           </FadeIn>
         )}
         showsVerticalScrollIndicator={false}
@@ -98,8 +116,8 @@ export function CustomerPaymentsScreen({ navigation }: Props) {
   );
 }
 
-/** One payment: when, where the money went, the amount and a status pill. */
-export function PaymentRow({ payment, isLast }: { payment: Payment; isLast?: boolean }) {
+/** One payment: when, where the money went, the amount and a status pill. onPress opens its details. */
+export function PaymentRow({ payment, isLast, onPress }: { payment: Payment; isLast?: boolean; onPress?: () => void }) {
   const { s } = useScale();
   const styles = createStyles(s);
   const { t: translate } = useTranslation();
@@ -107,12 +125,9 @@ export function PaymentRow({ payment, isLast }: { payment: Payment; isLast?: boo
   const split = paymentSplitLine(payment);
   const status = translate(`payments.status.${payment.status}`);
   const paid = payment.status === 'paid';
-  return (
-    <View
-      accessibilityLabel={[formatPaise(payment.amount), status, when, split].filter(Boolean).join('. ')}
-      accessible
-      style={[styles.row, !isLast && styles.divider]}
-    >
+  const label = [formatPaise(payment.amount), status, when, split].filter(Boolean).join('. ');
+  const content = (
+    <>
       <View style={styles.rowCopy}>
         <Text style={styles.rowTitle}>{when}</Text>
         {split ? <Text style={styles.rowMeta}>{split}</Text> : null}
@@ -126,6 +141,24 @@ export function PaymentRow({ payment, isLast }: { payment: Payment; isLast?: boo
         </Text>
       </View>
       <Text style={[styles.rowAmount, { color: paid ? palette.teal : palette.muted }]}>{formatPaise(payment.amount)}</Text>
+    </>
+  );
+  if (onPress) {
+    return (
+      <ScalePressable
+        accessibilityLabel={label}
+        accessibilityRole="button"
+        onPress={onPress}
+        scaleTo={0.98}
+        style={({ pressed }) => [styles.row, !isLast && styles.divider, pressed && styles.pressed]}
+      >
+        {content}
+      </ScalePressable>
+    );
+  }
+  return (
+    <View accessibilityLabel={label} accessible style={[styles.row, !isLast && styles.divider]}>
+      {content}
     </View>
   );
 }
@@ -137,16 +170,17 @@ function createStyles(s: Scale) {
     // Design board .r: date and split left, green amount right.
     row: { alignItems: 'center', flexDirection: 'row', gap: s(12), paddingVertical: s(12) },
     divider: { borderBottomColor: palette.border, borderBottomWidth: 1 },
+    pressed: { opacity: 0.75 },
     rowCopy: { flex: 1, gap: s(2) },
     rowTitle: { color: palette.text, ...fonts.semiBold, fontSize: s.font(15) },
-    rowMeta: { color: palette.muted, ...fonts.regular, fontSize: s.font(12), lineHeight: s.line(17) },
+    rowMeta: { color: palette.muted, ...fonts.regular, fontSize: s.font(13), lineHeight: s.line(17) },
     rowAmount: { ...fonts.bold, fontSize: s.font(15) },
     // Design board .st status pill.
     status: {
       alignSelf: 'flex-start',
       borderRadius: radius.pill,
       ...fonts.bold,
-      fontSize: s.font(11),
+      fontSize: s.font(13),
       marginTop: s(4),
       overflow: 'hidden',
       paddingHorizontal: s(9),
@@ -164,6 +198,6 @@ function createStyles(s: Scale) {
       textAlign: 'center',
     },
     errorState: { gap: s(12), paddingTop: s(16) },
-    loading: { marginTop: s(32) },
+    skeletonCopy: { flex: 1, gap: s(7) },
   });
 }

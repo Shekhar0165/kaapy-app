@@ -143,14 +143,9 @@ describe('Settings: app, permissions, about', () => {
     expect(sampleSize()).toBeCloseTo(normal * 1.15, 0);
   });
 
-  test('Show QR sits at the top and opens the shop QR code', async () => {
-    const { navigation, screen } = await renderSettings();
-    const button = screen.findButton('Show QR');
-    expect(button).toBeDefined();
-    // Above every section.
-    expect(screen.text().indexOf('Show QR')).toBeLessThan(screen.text().indexOf('Settings'));
-    await screen.pressButton('Show QR');
-    expect(navigation.navigate).toHaveBeenCalledWith('ShopQr');
+  test('no QR pill: the shop QR code is on Profile now', async () => {
+    const { screen } = await renderSettings();
+    expect(screen.findButton('Show QR')).toBeUndefined();
   });
 
   test('language row shows the native name and opens the list', async () => {

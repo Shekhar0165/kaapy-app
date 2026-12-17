@@ -111,7 +111,7 @@ function createStyles(
     label: {
       color: palette.muted,
       ...fonts.medium,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     valueRow: {
       alignItems: 'center',

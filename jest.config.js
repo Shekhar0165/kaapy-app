@@ -15,6 +15,8 @@ module.exports = {
     '^@react-native-firebase/auth$': '<rootDir>/__mocks__/firebase-auth.ts',
     '^@react-native-firebase/messaging$': '<rootDir>/__mocks__/firebase-messaging.ts',
     '^react-native-razorpay$': '<rootDir>/__mocks__/razorpay.ts',
+    '^react-native-image-picker$': '<rootDir>/__mocks__/image-picker.ts',
+    '^react-native-share$': '<rootDir>/__mocks__/react-native-share.ts',
   },
   transformIgnorePatterns: [
     'node_modules/(?!(@react-native|react-native|@react-navigation|react-native-screens|react-native-safe-area-context|lucide-react-native)/)',

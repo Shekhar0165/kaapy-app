@@ -20,6 +20,7 @@ jest.mock('../src/api/customers', () => ({
   ...jest.requireActual('../src/api/customers'),
   fetchCustomer: jest.fn(),
   getCachedCustomer: jest.fn(() => undefined),
+  remindCustomerCredit: jest.fn(),
 }));
 
 const customers = jest.mocked(customersApi);
@@ -50,6 +51,7 @@ function entry(overrides: Partial<ApiTransaction>): ApiTransaction {
     id: 't1',
     note: null,
     notification: { status: 'email_sent' },
+    ref: null,
     type: 'gave',
     ...overrides,
   };
@@ -128,6 +130,83 @@ describe('IST display', () => {
   });
 });
 
+describe('Ledger: can this customer take udhaar?', () => {
+  async function openKhata(credit: ApiCustomer['credit'], balance = 0) {
+    customers.fetchCustomer.mockResolvedValue(customer({ balance, credit, hasApp: credit !== null }));
+    transactions.fetchTransactions.mockResolvedValue({ balance, items: [], nextCursor: null });
+    const navigation = makeNavigation();
+    const screen = await render(<LedgerScreen navigation={navigation} route={{ params: { customerId: 'c1' } } as any} />);
+    return { navigation, screen };
+  }
+
+  test('credit off: says so up front, and You gave explains instead of opening the form', async () => {
+    const { navigation, screen } = await openKhata({ available: 0, status: 'off' });
+    expect(screen.text()).toContain("Ramesh hasn't turned on Kaapy credit yet. You can't give udhaar, but you can record payments.");
+    await screen.pressButton('You gave');
+    expect(navigation.navigate).not.toHaveBeenCalled();
+    expect(screen.text()).toContain("Ramesh can't take udhaar yet");
+    await screen.pressPopupButton('Record a payment');
+    expect(navigation.navigate).toHaveBeenCalledWith('AddEntry', { customerId: 'c1', type: 'got' });
+  });
+
+  test('Remind sends one reminder, then says it was sent', async () => {
+    customers.remindCustomerCredit.mockResolvedValue({ sent: true });
+    const { screen } = await openKhata({ available: 0, status: 'off' });
+    await screen.pressButton('Remind Ramesh');
+    expect(customers.remindCustomerCredit).toHaveBeenCalledWith('c1');
+    expect(screen.text()).toContain('Reminder sent to Ramesh.');
+    expect(screen.text()).toContain('Reminder sent');
+    await screen.pressButton('Reminder sent');
+    expect(customers.remindCustomerCredit).toHaveBeenCalledTimes(1);
+  });
+
+  test('Remind: already reminded today, or the customer cannot get notifications', async () => {
+    customers.remindCustomerCredit.mockRejectedValueOnce(apiError(429, { code: 'reminder_too_soon' }));
+    const first = await openKhata({ available: 0, status: 'off' });
+    await first.screen.pressButton('Remind Ramesh');
+    expect(first.screen.text()).toContain('You already reminded Ramesh today.');
+    await first.screen.unmount();
+
+    customers.remindCustomerCredit.mockRejectedValueOnce(apiError(409, { code: 'customer_unreachable' }));
+    const second = await openKhata({ available: 0, status: 'off' });
+    await second.screen.pressButton('Remind Ramesh');
+    expect(second.screen.text()).toContain("Ramesh can't get notifications right now. Ask them in person.");
+    // Not counted as sent: the button can be used again.
+    expect(second.screen.text()).toContain('Remind Ramesh');
+  });
+
+  test('credit off but with an advance: udhaar up to the advance', async () => {
+    const { navigation, screen } = await openKhata({ available: 0, status: 'off' }, -30000);
+    expect(screen.text()).toContain('You can give udhaar only up to their advance of ₹300.');
+    await screen.pressButton('You gave');
+    expect(navigation.navigate).toHaveBeenCalledWith('AddEntry', { customerId: 'c1', type: 'gave' });
+  });
+
+  test('credit on: how much more they can take', async () => {
+    const { navigation, screen } = await openKhata({ available: 240000, status: 'on' });
+    expect(screen.text()).toContain('Ramesh can take ₹2,400 more on udhaar.');
+    expect(screen.text()).not.toContain('Remind Ramesh');
+    await screen.pressButton('You gave');
+    expect(navigation.navigate).toHaveBeenCalledWith('AddEntry', { customerId: 'c1', type: 'gave' });
+  });
+
+  test('credit used up: You gave explains, with Record a payment', async () => {
+    const { navigation, screen } = await openKhata({ available: 0, status: 'on' });
+    expect(screen.text()).toContain("Ramesh can't take more udhaar right now.");
+    await screen.pressButton('You gave');
+    expect(screen.text()).toContain("Ramesh can't take more udhaar now");
+    expect(navigation.navigate).not.toHaveBeenCalled();
+  });
+
+  test('customers without the Kaapy app: nothing changes', async () => {
+    const { navigation, screen } = await openKhata(null);
+    expect(screen.text()).not.toContain('Kaapy credit');
+    expect(screen.text()).not.toContain('more on udhaar');
+    await screen.pressButton('You gave');
+    expect(navigation.navigate).toHaveBeenCalledWith('AddEntry', { customerId: 'c1', type: 'gave' });
+  });
+});
+
 describe('Ledger', () => {
   test('shows the real customer, email, balance and entries grouped by day', async () => {
     customers.fetchCustomer.mockResolvedValue(customer({ email: 'ramesh@example.com' }));
@@ -159,7 +238,7 @@ describe('Ledger', () => {
     expect(text).toContain('2 Oct 2026');
     expect(text).toContain('You gave');
     expect(text).toContain('Rice 5 kg');
-    expect(text).toContain('Bal ₹4,650');
+    expect(text).toContain('Due ₹4,650');
     expect(text).toContain('You got');
     expect(text).toContain('Advance ₹50');
   });
@@ -175,6 +254,28 @@ describe('Ledger', () => {
       <LedgerScreen navigation={makeNavigation()} route={{ params: { customerId: 'c1' } } as any} />,
     );
     expect(screen.text()).toContain('Sent to Kaapy app');
+  });
+
+  test('tapping an entry with a transaction ID opens its details; older entries without one stay put', async () => {
+    customers.fetchCustomer.mockResolvedValue(customer());
+    transactions.fetchTransactions.mockResolvedValue({
+      balance: 120000,
+      items: [entry({ id: 't2', note: 'New', ref: 'KP-AB12-CD34' }), entry({ id: 't1', note: 'Old' })],
+      nextCursor: null,
+    });
+    const navigation = makeNavigation();
+    const screen = await render(<LedgerScreen navigation={navigation} route={{ params: { customerId: 'c1' } } as any} />);
+    const rows = screen.root.findAll(
+      (node) => typeof node.props.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith('You gave ₹1,200'),
+    );
+    const tappable = rows.filter((node) => typeof node.props.onPress === 'function');
+    // Only the entry with an ID is a button (the row and its inner Pressable share the label).
+    expect(tappable.length).toBeGreaterThan(0);
+    expect(tappable.every((node) => node.props.accessibilityLabel.includes('New'))).toBe(true);
+    await ReactTestRenderer.act(async () => {
+      tappable[0].props.onPress();
+    });
+    expect(navigation.navigate).toHaveBeenCalledWith('TransactionDetails', { fromKhata: true, ref: 'KP-AB12-CD34' });
   });
 
   test('shows the empty state', async () => {
@@ -229,6 +330,24 @@ describe('Add entry', () => {
     );
     return { navigation, screen };
   }
+
+  test('You got for udhaar Kaapy already paid (and the shop withdrew): warns that Kaapy takes it back', async () => {
+    customers.fetchCustomer.mockResolvedValue(customer({ balance: 10000, hasApp: true }));
+    transactions.fetchTransactions.mockResolvedValue({ balance: 10000, items: [], nextCursor: null, receivedFromKaapy: 10000, shopDue: 0 } as any);
+    const screen = await render(
+      <AddEntryScreen navigation={makeNavigation()} route={{ params: { customerId: 'c1', type: 'got' } } as any} />,
+    );
+    expect(screen.text()).toContain("Kaapy already paid you ₹100 of Ramesh's udhaar. If you take cash for it, Kaapy takes ₹100 back from your Kaapy money.");
+  });
+
+  test('You got with nothing paid by Kaapy: no warning', async () => {
+    customers.fetchCustomer.mockResolvedValue(customer({ balance: 10000 }));
+    transactions.fetchTransactions.mockResolvedValue({ balance: 10000, items: [], nextCursor: null });
+    const screen = await render(
+      <AddEntryScreen navigation={makeNavigation()} route={{ params: { customerId: 'c1', type: 'got' } } as any} />,
+    );
+    expect(screen.root.findAll((node) => node.props.testID === 'kaapy-paid-warning')).toHaveLength(0);
+  });
 
   test('has no date field, only the automatic-time note', async () => {
     const { screen } = await openAddEntry();

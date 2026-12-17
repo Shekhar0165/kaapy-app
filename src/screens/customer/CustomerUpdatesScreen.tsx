@@ -1,8 +1,6 @@
-import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
-import type { CompositeScreenProps } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -12,22 +10,22 @@ import { Chips } from '../../components/Chips';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, BellIcon, CheckIcon } from '../../components/icons';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { Bone, BoneCircle, Skeleton } from '../../components/Skeleton';
 import {
   fetchNotifications,
   markNotificationsRead,
   type CustomerNotification,
 } from '../../customer/api';
 import { useCustomerSession } from '../../customer/CustomerSession';
-import type { CustomerTabParamList, RootStackParamList } from '../../navigation';
+import type { RootStackParamList } from '../../navigation';
 import { fonts, palette, radius, raisesBalance } from '../../theme/theme';
 import { useScale, type Scale } from '../../theme/useScale';
 import { formatIstDateTime, formatIstTime, istDayKey, istDayLabel } from '../../utils/datetime';
 import { formatPaise } from '../../utils/money';
 
-type Props = CompositeScreenProps<
-  BottomTabScreenProps<CustomerTabParamList, 'Updates'>,
-  NativeStackScreenProps<RootStackParamList>
->;
+type Props = NativeStackScreenProps<RootStackParamList, 'CustomerUpdates'>;
+
+const SKELETON_CARDS = 4;
 
 /**
  * Every entry a shop added, newest first: the same text as the push
@@ -108,9 +106,10 @@ export function CustomerUpdatesScreen({ navigation }: Props) {
   const header = (
     <View>
       <ScreenHeader
+        onBack={navigation.goBack}
         right={
           unreadCount > 0 ? (
-            <ScalePressable accessibilityRole="button" onPress={markAllRead} style={styles.markAll}>
+            <ScalePressable accessibilityRole="button" hitSlop={6} onPress={markAllRead} style={styles.markAll}>
               <CheckIcon color={palette.accent} size={s(14)} strokeWidth={2.6} />
               <Text style={styles.markAllText}>{t('customerUpdates.markAllRead')}</Text>
             </ScalePressable>
@@ -144,7 +143,33 @@ export function CustomerUpdatesScreen({ navigation }: Props) {
               <PrimaryButton label={t('common.tryAgain')} onPress={load} />
             </View>
           ) : (
-            <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} style={styles.loading} />
+            <Skeleton label={t('common.loading')}>
+              {/* The All / Unread chips, a day header, then update cards. */}
+              <View style={styles.skeletonChips}>
+                <Bone height={32} round={16} width={s(56)} />
+                <Bone height={32} round={16} width={s(76)} />
+              </View>
+              <Bone height={11} style={styles.skeletonDay} width="20%" />
+              {Array.from({ length: SKELETON_CARDS }).map((_, index) => (
+                <View key={index} style={styles.card}>
+                  <BoneCircle />
+                  <View style={styles.copy}>
+                    <View style={styles.titleRow}>
+                      <View style={styles.skeletonGrow}>
+                        <Bone height={14} width="55%" />
+                      </View>
+                      <Bone height={10} width={s(40)} />
+                    </View>
+                    <Bone height={13} />
+                    <Bone height={13} width="65%" />
+                    <View style={styles.metaRow}>
+                      <Bone height={24} round={12} width={s(72)} />
+                      <Bone height={10} width="35%" />
+                    </View>
+                  </View>
+                </View>
+              ))}
+            </Skeleton>
           )}
         </View>
       </SafeAreaView>
@@ -314,10 +339,12 @@ function createStyles(s: Scale) {
       borderRadius: radius.pill,
       flexDirection: 'row',
       gap: s(4),
+      // 38 tall, plus a 6 hitSlop above and below: at least 44 to tap.
+      minHeight: s(38),
       paddingHorizontal: s(12),
       paddingVertical: s(7),
     },
-    markAllText: { color: palette.accent, ...fonts.bold, fontSize: s.font(12) },
+    markAllText: { color: palette.accent, ...fonts.bold, fontSize: s.font(13) },
     // Design board .hero: green, radius 20, padding 18.
     hero: {
       alignItems: 'center',
@@ -352,8 +379,8 @@ function createStyles(s: Scale) {
     heroCount: { color: palette.onAccent, ...fonts.extraBold, fontSize: s.font(34), lineHeight: s.line(40) },
     heroCountLabel: { color: palette.onAccent, ...fonts.semiBold, fontSize: s.font(15), opacity: 0.9 },
     heroTitle: { color: palette.onAccent, ...fonts.bold, fontSize: s.font(18) },
-    heroNote: { color: palette.onAccent, ...fonts.regular, fontSize: s.font(12), lineHeight: s.line(17), opacity: 0.85 },
-    dayHeader: { color: palette.muted, ...fonts.bold, fontSize: s.font(12), paddingBottom: s(8), paddingTop: s(14) },
+    heroNote: { color: palette.onAccent, ...fonts.regular, fontSize: s.font(13), lineHeight: s.line(17), opacity: 0.85 },
+    dayHeader: { color: palette.muted, ...fonts.bold, fontSize: s.font(13), paddingBottom: s(8), paddingTop: s(14) },
     // Design board .card, with a gold edge while unread.
     card: {
       alignItems: 'flex-start',
@@ -374,12 +401,12 @@ function createStyles(s: Scale) {
     titleRow: { alignItems: 'center', flexDirection: 'row', gap: s(8) },
     rowTitle: { color: palette.text, ...fonts.semiBold, flex: 1, fontSize: s.font(15) },
     rowTitleUnread: { ...fonts.bold },
-    time: { color: palette.muted, ...fonts.medium, fontSize: s.font(11) },
+    time: { color: palette.muted, ...fonts.medium, fontSize: s.font(13) },
     body: { color: palette.text, ...fonts.regular, fontSize: s.font(13), lineHeight: s.line(19) },
     metaRow: { alignItems: 'center', flexDirection: 'row', gap: s(8), marginTop: s(4) },
     amountPill: { borderRadius: radius.pill, paddingHorizontal: s(10), paddingVertical: s(4) },
     amountText: { ...fonts.bold, fontSize: s.font(13) },
-    after: { color: palette.muted, ...fonts.regular, flex: 1, fontSize: s.font(12) },
+    after: { color: palette.muted, ...fonts.regular, flex: 1, fontSize: s.font(13) },
     dot: { backgroundColor: palette.gold, borderRadius: s(5), height: s(10), marginTop: s(4), width: s(10) },
     emptyState: { alignItems: 'center', gap: s(8), paddingHorizontal: s(12), paddingTop: s(36) },
     emptyRingOuter: {
@@ -401,7 +428,9 @@ function createStyles(s: Scale) {
     },
     emptyTitle: { color: palette.text, ...fonts.bold, fontSize: s.font(18), textAlign: 'center' },
     emptyBody: { color: palette.muted, ...fonts.regular, fontSize: s.font(14), lineHeight: s.line(21), textAlign: 'center' },
-    loading: { marginTop: s(32) },
+    skeletonChips: { flexDirection: 'row', gap: s(8) },
+    skeletonDay: { marginBottom: s(8), marginTop: s(14) },
+    skeletonGrow: { flex: 1 },
     errorState: { gap: s(12), paddingTop: s(16) },
   });
 }

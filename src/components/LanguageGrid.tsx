@@ -102,7 +102,7 @@ function createStyles(s: Scale) {
     },
     english: {
       color: palette.muted,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     check: {
       alignItems: 'center',

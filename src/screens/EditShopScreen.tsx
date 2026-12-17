@@ -1,6 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { friendlyErrorMessage, parseApiError } from '../api/errors';
 import { updateShopName, type Shop } from '../api/shop';
@@ -9,6 +9,7 @@ import { FormMessage } from '../components/FormMessage';
 import { FormScreen } from '../components/FormScreen';
 import { ChevronRightIcon } from '../components/icons';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { Bone, Skeleton } from '../components/Skeleton';
 import { useToast } from '../components/Toast';
 import type { ProfileStackParamList } from '../navigation';
 import { useShop } from '../shop/ShopProvider';
@@ -31,11 +32,21 @@ function validateShopName(name: string): string | undefined {
 
 export function EditShopScreen({ navigation, route }: Props) {
   const { shop } = useShop();
+  const { s } = useScale();
+  const styles = createStyles(s);
 
   if (!shop) {
+    // The three boxes of the form: shop name, email (with its hint) and address.
     return (
-      <FormScreen onBack={navigation.goBack} title={t('profile.editShop')}>
-        <ActivityIndicator accessibilityLabel={t('profile.loading')} color={palette.accent} style={loadingStyle} />
+      <FormScreen onBack={navigation.goBack} subtitle={t('editShop.subtitle')} title={t('profile.editShop')}>
+        <Skeleton label={t('profile.loading')} style={styles.form}>
+          <Bone height={sizes.inputHeight} round={radius.input} />
+          <View style={styles.fieldSkeleton}>
+            <Bone height={sizes.inputHeight} round={radius.input} />
+            <Bone width="65%" />
+          </View>
+          <Bone height={sizes.inputHeight} round={radius.input} />
+        </Skeleton>
       </FormScreen>
     );
   }
@@ -43,8 +54,6 @@ export function EditShopScreen({ navigation, route }: Props) {
   // Mount the form only once the shop is loaded, so its fields start from real data.
   return <EditShopForm navigation={navigation} route={route} shop={shop} />;
 }
-
-const loadingStyle = { marginTop: 32 };
 
 function EditShopForm({ navigation, shop }: Props & { shop: Shop }) {
   const { s } = useScale();
@@ -153,6 +162,9 @@ function createStyles(s: Scale) {
     form: {
       gap: s(12),
     },
+    fieldSkeleton: {
+      gap: s(6),
+    },
     addressBox: {
       alignItems: 'center',
       backgroundColor: palette.surface,
@@ -176,7 +188,7 @@ function createStyles(s: Scale) {
     label: {
       color: palette.muted,
       ...fonts.medium,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     addressText: {
       color: palette.text,

@@ -1,12 +1,22 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 
+import * as kycApi from '../src/api/kyc';
+import type { KycView } from '../src/api/kyc';
 import * as reportsApi from '../src/api/reports';
+import * as withdrawalsApi from '../src/api/withdrawals';
 import type { BalanceReport } from '../src/api/reports';
 import { BalanceScreen } from '../src/screens/BalanceScreen';
+import { palette } from '../src/theme/theme';
 import { apiError, render } from '../test-utils/render';
 
 jest.mock('../src/api/reports');
+jest.mock('../src/api/kyc');
+jest.mock('../src/api/withdrawals', () => ({
+  ...jest.requireActual('../src/api/withdrawals'),
+  fetchBank: jest.fn(),
+  fetchWithdrawals: jest.fn(),
+}));
 
 const fetchReport = jest.mocked(reportsApi.fetchBalanceReport);
 
@@ -78,13 +88,17 @@ beforeEach(() => {
   jest.clearAllMocks();
   fetchReport.mockReset();
   fetchReport.mockResolvedValue(report());
+  // Kaapy money can't load in these: its card stays hidden.
+  jest.mocked(withdrawalsApi.fetchWithdrawals).mockRejectedValue(new Error('offline'));
+  jest.mocked(withdrawalsApi.fetchBank).mockRejectedValue(new Error('offline'));
+  jest.mocked(kycApi.fetchShopKyc).mockRejectedValue(new Error('offline'));
 });
 
 test('shows the real totals, advance line, counts and lists', async () => {
   const { screen } = await renderBalance();
   const text = screen.text();
 
-  expect(text).toContain('Total due to you');
+  expect(text).toContain('Customers owe you');
   expect(text).toContain('₹12,030');
   expect(text).toContain('2 customers have dues');
   expect(text).toContain('₹250.50 paid in advance by customers');
@@ -94,12 +108,25 @@ test('shows the real totals, advance line, counts and lists', async () => {
   expect(text).toContain('Received this month');
   expect(text).toContain('₹9,150');
   expect(text).toContain('1 entry');
-  expect(text).toContain('WHO OWES THE MOST');
+  expect(text).toContain('Who owes the most');
   expect(text).toContain('Meena Kumari');
-  expect(text).toContain('RECENT ENTRIES');
+  expect(text).toContain('Recent entries');
   expect(text).toContain('You gave · 14 Oct 2026, 11:43 AM');
   expect(text).toContain('You got · 10 Oct 2026, 10:00 AM');
   expect(text).toContain('Updated just now');
+});
+
+test('what customers owe is orange; the period chips sit right above the cards they change', async () => {
+  const { screen } = await renderBalance();
+  const [amount] = screen.root.findAll(
+    (node) => String(node.type) === 'Text' && [node.props.children].flat().join('') === '₹12,030',
+  );
+  const color = [amount.props.style].flat(Infinity).reduce((found, style) => style?.color ?? found, undefined);
+  expect(color).toBe(palette.dueDeep);
+
+  const text = screen.text();
+  expect(text.indexOf('Customers owe you')).toBeLessThan(text.indexOf('This month'));
+  expect(text.indexOf('This month')).toBeLessThan(text.indexOf('Given this month'));
 });
 
 test('hides the advance line when there is no advance', async () => {
@@ -210,4 +237,102 @@ test('large amounts shrink to fit instead of overflowing', async () => {
   );
   expect(amounts.length).toBeGreaterThanOrEqual(3);
   expect(screen.text()).toContain('₹99,99,99,999.99');
+});
+
+describe('Your money with Kaapy', () => {
+  const kyc = (status: KycView['status']): KycView => ({
+    aadhaarLast4: null,
+    available: true,
+    decidedAt: null,
+    nameOnCard: null,
+    rejectCode: null,
+    rejectReason: null,
+    required: true,
+    status,
+    submittedAt: null,
+  });
+  const bank = {
+    accountNumberLast4: '1234',
+    accountType: 'savings' as const,
+    bankName: 'State Bank of India',
+    branch: 'MG Road',
+    city: 'Pune',
+    holderName: 'Rakesh Sharma',
+    ifsc: 'SBIN0001234',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+  };
+
+  function money({ kycStatus = 'verified' as KycView['status'], hasBank = true } = {}) {
+    jest.mocked(withdrawalsApi.fetchWithdrawals).mockResolvedValue({
+      available: 49900,
+      balance: 50000,
+      feesOwed: 100,
+      items: [],
+      pendingTotal: 0,
+    });
+    jest.mocked(withdrawalsApi.fetchBank).mockResolvedValue(hasBank ? bank : null);
+    jest.mocked(kycApi.fetchShopKyc).mockResolvedValue(kyc(kycStatus));
+  }
+
+  test('ready to get paid: the amount and Withdraw', async () => {
+    money();
+    const { navigation, screen } = await renderBalance();
+    expect(screen.text()).toContain('Your money with Kaapy');
+    expect(screen.text()).toContain('₹499');
+    expect(screen.text()).toContain('Kaapy sends this to your bank account.');
+    expect(screen.text()).not.toContain('To get this money in your bank:');
+    await screen.pressButton('Withdraw');
+    expect(navigation.navigate).toHaveBeenCalledWith('Withdraw');
+  });
+
+  test('KYC not done: the steps, with Complete KYC first', async () => {
+    money({ hasBank: false, kycStatus: 'none' });
+    const { navigation, screen } = await renderBalance();
+    const text = screen.text();
+    expect(text).toContain('To get this money in your bank:');
+    expect(text).toContain('KYC');
+    expect(text).toContain('Bank account');
+    expect(screen.findButton('Withdraw')).toBeUndefined();
+    await screen.pressButton('Complete KYC');
+    expect(navigation.navigate).toHaveBeenCalledWith('Kyc');
+  });
+
+  test('KYC under review: says so, with Check status', async () => {
+    money({ hasBank: false, kycStatus: 'pending_review' });
+    const { screen } = await renderBalance();
+    expect(screen.text()).toContain('Your KYC is being checked.');
+    expect(screen.findButton('Check status')).toBeTruthy();
+  });
+
+  test('KYC done, no bank account: Add bank account next', async () => {
+    money({ hasBank: false });
+    const { navigation, screen } = await renderBalance();
+    await screen.pressButton('Add bank account');
+    expect(navigation.navigate).toHaveBeenCalledWith('BankAccount');
+  });
+
+  test('owing Kaapy: the ? explains why, and Withdraw has nothing', async () => {
+    money();
+    jest.mocked(withdrawalsApi.fetchWithdrawals).mockResolvedValue({ available: 0, balance: -7900, feesOwed: 0, items: [], pendingTotal: 0 });
+    const { screen } = await renderBalance();
+    expect(screen.text()).toContain('You owe Kaapy ₹79.');
+    const withKaapy = screen.root.findAll(
+      (node) => node.props.accessibilityLabel === 'What is this?' && typeof node.props.onPress === 'function',
+    )[1];
+    await ReactTestRenderer.act(async () => withKaapy.props.onPress());
+    expect(screen.text()).toContain('Right now you owe Kaapy ₹79: you took cash for udhaar Kaapy had already paid you');
+  });
+
+  test('the ? buttons explain each kind of money', async () => {
+    money();
+    const { screen } = await renderBalance();
+    const [owe, withKaapy] = screen.root.findAll(
+      (node) => node.props.accessibilityLabel === 'What is this?' && typeof node.props.onPress === 'function',
+    );
+    await ReactTestRenderer.act(async () => owe.props.onPress());
+    expect(screen.text()).toContain('It goes down when you record a payment with You got.');
+    await screen.pressPopupButton('OK');
+    await ReactTestRenderer.act(async () => withKaapy.props.onPress());
+    expect(screen.text()).toContain('Kaapy pays you that money here right away.');
+  });
 });

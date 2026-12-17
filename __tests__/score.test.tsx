@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { KaapyScoreCard } from '../src/components/KaapyScoreCard';
+import { KaapyScoreCard, KaapyScoreRow } from '../src/components/KaapyScoreCard';
 import * as customerApi from '../src/customer/api';
 import type { KaapyScore, ScoreEvent, ScoreStatement } from '../src/customer/api';
 import { CustomerScoreScreen } from '../src/screens/customer/CustomerScoreScreen';
@@ -54,6 +54,28 @@ beforeEach(() => {
   jest.clearAllMocks();
   api.restoreCustomerSession.mockResolvedValue(false);
   api.fetchScore.mockResolvedValue(score());
+});
+
+describe('Kaapy score row (Home)', () => {
+  test('one line with the score and band; a tap opens the details', async () => {
+    const onPress = jest.fn();
+    const screen = await render(<KaapyScoreRow onPress={onPress} score={score({ band: 'excellent', score: 92 })} />, {
+      withShop: false,
+    });
+    expect(screen.text()).toContain('Kaapy score 92 · Excellent');
+    // No gauge on Home: that is on the score screen.
+    expect(screen.text()).not.toContain('out of 100');
+    await screen.press('Kaapy score 92 out of 100, Excellent');
+    expect(onPress).toHaveBeenCalled();
+  });
+
+  test('shows what is overdue under the row', async () => {
+    const screen = await render(
+      <KaapyScoreRow onPress={jest.fn()} score={score({ overdue: { lateMonths: 1, pointsBack: 8, pointsLost: 10, remaining: 20000, since: '2026-11-01T00:00:00.000Z' } })} />,
+      { withShop: false },
+    );
+    expect(screen.text()).toContain('Pay ₹200 to get 8 points back');
+  });
 });
 
 describe('Kaapy score card', () => {
@@ -126,7 +148,7 @@ describe('Kaapy score screen', () => {
     const text = screen.text();
     expect(text).toContain('65');
     expect(text).toContain('Fair');
-    expect(text).toContain('HOW YOUR SCORE WORKS');
+    expect(text).toContain('How your score works');
     expect(text).toContain('Pay back on time: use at least half your limit');
     expect(text).toContain('up to ₹5,000');
     expect(text).toContain('December statement');
@@ -148,7 +170,7 @@ describe('Kaapy score screen', () => {
     const navigation = makeNavigation();
     const screen = await renderScreen(navigation);
     expect(screen.text()).toContain('Your score starts at 75.');
-    await screen.pressButton('Pay now');
+    await screen.pressButton('Pay');
     expect(navigation.navigate).toHaveBeenCalledWith('CustomerPay');
   });
 
@@ -187,7 +209,7 @@ describe('Kaapy score screen', () => {
     );
     const screen = await renderScreen();
     const text = screen.text();
-    expect(text).toContain('YOUR CREDIT LIMIT');
+    expect(text).toContain('Your credit limit');
     expect(text).toContain('₹250 limit');
     expect(text).toContain('Up to ₹5,000');
     expect(text).toContain('Next: ₹500');
@@ -216,9 +238,9 @@ describe('Kaapy score screen', () => {
   test('a failed load offers Try again', async () => {
     api.fetchScore.mockRejectedValueOnce(new Error('Network Error'));
     const screen = await renderScreen();
-    expect(screen.text()).not.toContain('HOW YOUR SCORE WORKS');
+    expect(screen.text()).not.toContain('How your score works');
     await screen.pressButton('Try again');
     expect(api.fetchScore).toHaveBeenCalledTimes(2);
-    expect(screen.text()).toContain('HOW YOUR SCORE WORKS');
+    expect(screen.text()).toContain('How your score works');
   });
 });

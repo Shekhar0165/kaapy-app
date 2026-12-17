@@ -1,6 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -17,9 +17,11 @@ import {
 } from '../api/khataRequests';
 import { Avatar } from '../components/Avatar';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { QrCodeIcon } from '../components/icons';
 import { FormInput } from '../components/FormInput';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { SecondaryButton } from '../components/SecondaryButton';
+import { Bone, BoneCircle, Skeleton } from '../components/Skeleton';
 import { useToast } from '../components/Toast';
 import type { CustomersStackParamList } from '../navigation';
 import { fonts, palette, radius } from '../theme/theme';
@@ -86,12 +88,35 @@ export function KhataRequestsScreen({ navigation }: Props) {
                 <PrimaryButton label={t('common.tryAgain')} onPress={load} />
               </View>
             ) : (
-              <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} style={styles.loading} />
+              // Request cards: who asked, the name field, Decline and Accept.
+              <Skeleton label={t('common.loading')}>
+                {[0, 1].map((index) => (
+                  <View key={index} style={styles.card}>
+                    <View style={styles.cardHeader}>
+                      <BoneCircle />
+                      <View style={styles.cardCopy}>
+                        <Bone height={15} width="55%" />
+                        <Bone width="40%" />
+                      </View>
+                    </View>
+                    <Bone height={58} round={radius.input} />
+                    <View style={styles.actions}>
+                      <Bone height={54} round={radius.button} style={styles.action} />
+                      <Bone height={54} round={radius.button} style={styles.action} />
+                    </View>
+                  </View>
+                ))}
+              </Skeleton>
             )
           ) : (
             <View style={styles.state}>
               <Text style={styles.stateTitle}>{t('khataRequests.emptyTitle')}</Text>
               <Text style={styles.stateText}>{t('khataRequests.emptyText')}</Text>
+              <PrimaryButton
+                icon={<QrCodeIcon color={palette.onAccent} size={s(20)} />}
+                label={t('home.showQr')}
+                onPress={() => navigation.navigate('ShopQr')}
+              />
             </View>
           )
         }
@@ -280,7 +305,7 @@ function createStyles(s: Scale) {
     cardMeta: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     actions: {
       flexDirection: 'row',
@@ -316,9 +341,6 @@ function createStyles(s: Scale) {
       fontSize: s.font(14),
       lineHeight: s.line(21),
       textAlign: 'center',
-    },
-    loading: {
-      marginTop: s(32),
     },
   });
 }

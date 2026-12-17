@@ -194,6 +194,9 @@ export function AddEntryScreen({ navigation, route }: Props) {
                 value={amount}
               />
             </View>
+            <Text style={styles.effect}>
+              {t(mode === 'gave' ? 'entry.effectGave' : 'entry.effectGot', { name: firstName(customerName) })}
+            </Text>
           </View>
 
           <View style={styles.field}>
@@ -224,6 +227,18 @@ export function AddEntryScreen({ navigation, route }: Props) {
                         name: firstName(customer.name),
                       })
                     : t('entry.canSpendOnly', { amount: formatPaise(spend.canSpend), name: firstName(customer.name) })}
+              </Text>
+            </View>
+          ) : null}
+
+          {/* Cash for udhaar Kaapy already paid the shop (and it withdrew): Kaapy takes the same back. Said before saving. */}
+          {mode === 'got' && customer && (customer.receivedFromKaapy ?? 0) > 0 ? (
+            <View accessibilityLiveRegion="polite" accessible style={styles.kaapyPaidWarning} testID="kaapy-paid-warning">
+              <Text style={styles.kaapyPaidWarningText}>
+                {t('entry.cashForKaapyPaid', {
+                  amount: formatPaise(Math.min(amountPaise ?? customer.receivedFromKaapy ?? 0, customer.receivedFromKaapy ?? 0)),
+                  name: firstName(customer.name),
+                })}
               </Text>
             </View>
           ) : null}
@@ -311,6 +326,27 @@ function createStyles(s: Scale) {
       ...fonts.regular,
       fontSize: s.font(14),
     },
+    kaapyPaidWarning: {
+      backgroundColor: palette.goldSoft,
+      borderColor: palette.gold,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      marginBottom: s(12),
+      padding: s(12),
+    },
+    kaapyPaidWarningText: {
+      color: palette.text,
+      ...fonts.medium,
+      fontSize: s.font(14),
+      lineHeight: s.line(20),
+    },
+    effect: {
+      color: palette.muted,
+      ...fonts.medium,
+      fontSize: s.font(14),
+      marginTop: s(4),
+      textAlign: 'center',
+    },
     amountRow: {
       alignItems: 'center',
       flexDirection: 'row',
@@ -362,7 +398,7 @@ function createStyles(s: Scale) {
       color: palette.muted,
       flex: 1,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     preview: {
       alignItems: 'flex-start',

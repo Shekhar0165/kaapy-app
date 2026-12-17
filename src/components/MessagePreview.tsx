@@ -46,7 +46,7 @@ function createStyles(s: Scale) {
     label: {
       color: palette.accent,
       ...fonts.bold,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     message: {
       color: palette.messageText,

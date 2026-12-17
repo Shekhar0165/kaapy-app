@@ -1,16 +1,18 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { friendlyErrorMessage, parseApiError } from '../../api/errors';
+import { AmountCard } from '../../components/AmountCard';
 import { Avatar } from '../../components/Avatar';
 import { BackButton } from '../../components/BackButton';
 import { ClockIcon } from '../../components/icons';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { SectionLabel } from '../../components/SectionLabel';
+import { Bone, BoneCircle, Skeleton } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
 import { fetchShop, KHATA_REQUESTS_PER_DAY, requestKhata, type CustomerShopDetail } from '../../customer/api';
 import { useCustomerSession } from '../../customer/CustomerSession';
@@ -26,9 +28,9 @@ import { balanceText } from './CustomerHomeScreen';
 type Props = NativeStackScreenProps<RootStackParamList, 'CustomerShop'>;
 
 /**
- * One shop as a customer sees it: name, address, how far it is, and their
- * khata there. Without one they can ask the shop to open it (3 requests a
- * day); the shop accepts or declines.
+ * One shop as a customer sees it: name (in the header), how far it is, their
+ * khata there, then the address in a line or two. Without a khata they can ask
+ * the shop to open it (3 requests a day); the shop accepts or declines.
  */
 export function CustomerShopScreen({ navigation, route }: Props) {
   const { s } = useScale();
@@ -95,7 +97,29 @@ export function CustomerShopScreen({ navigation, route }: Props) {
               <PrimaryButton label={t('common.tryAgain')} onPress={load} />
             </View>
           ) : (
-            <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} style={styles.loading} />
+            <Skeleton label={t('common.loading')} style={styles.skeleton}>
+              {/* Avatar, distance and place; the khata card; the address; the action button. */}
+              <View style={styles.heading}>
+                <BoneCircle size={48} />
+                <View style={styles.headingCopy}>
+                  <Bone height={20} round={10} width={s(80)} />
+                  <Bone width="50%" />
+                </View>
+              </View>
+              <View style={styles.card}>
+                <Bone height={11} style={styles.cardLabel} width="30%" />
+                <View style={styles.skeletonLines}>
+                  <Bone width="25%" />
+                  <Bone height={32} width="40%" />
+                </View>
+              </View>
+              <View style={styles.card}>
+                <Bone height={11} style={styles.cardLabel} width="25%" />
+                <Bone height={14} width="80%" />
+              </View>
+              <View style={styles.skeletonSpacer} />
+              <Bone height={54} round={radius.button} style={styles.skeletonButton} />
+            </Skeleton>
           )}
         </View>
       </SafeAreaView>
@@ -104,6 +128,13 @@ export function CustomerShopScreen({ navigation, route }: Props) {
 
   const place = [shop.area, shop.city].filter(Boolean).join(', ');
   const address = shop.address;
+  // The whole address on one line (wraps to two at most): "12 MG Road, Pune, Maharashtra 411001".
+  const addressText = address
+    ? [address.line1, address.line2, [address.city, address.state].filter(Boolean).join(', ')]
+        .filter(Boolean)
+        .join(', ')
+        .concat(address.pincode ? ` ${address.pincode}` : '')
+    : null;
   const khata = shop.khata;
   const owes = (khata?.balance ?? 0) > 0;
   const canAsk = !khata && shop.request?.status !== 'pending';
@@ -128,73 +159,71 @@ export function CustomerShopScreen({ navigation, route }: Props) {
       </View>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.heading}>
-          <Avatar fontSize={30} name={shop.name} size={72} tone="teal" />
-          <Text style={styles.title}>{shop.name}</Text>
-          {shop.distanceMeters !== null ? (
-            <View style={styles.distancePill}>
-              <Text style={styles.distanceText}>
-                {t('customerShop.away', { distance: formatDistance(shop.distanceMeters) })}
-              </Text>
-            </View>
-          ) : null}
-          {place ? <Text style={styles.meta}>{place}</Text> : null}
+          <Avatar fontSize={20} name={shop.name} size={48} tone="teal" />
+          <View style={styles.headingCopy}>
+            {shop.distanceMeters !== null ? (
+              <View style={styles.distancePill}>
+                <Text style={styles.distanceText}>
+                  {t('customerShop.away', { distance: formatDistance(shop.distanceMeters) })}
+                </Text>
+              </View>
+            ) : null}
+            {place ? <Text style={styles.meta}>{place}</Text> : null}
+          </View>
         </View>
+
+        <SectionLabel style={styles.sectionLabel}>{t('customerShop.yourKhata')}</SectionLabel>
+        {khata ? (
+          <AmountCard
+            amount={formatPaise(khata.balance)}
+            label={balanceText(khata.balance, t)}
+            tone={owes ? 'due' : 'good'}
+          >
+            {khata.lastEntryAt ? (
+              <Text style={styles.muted}>
+                {t('customerHome.lastEntry', { when: relativeDayShort(khata.lastEntryAt) })}
+              </Text>
+            ) : null}
+          </AmountCard>
+        ) : (
+          <View style={styles.card}>
+            {shop.request?.status === 'pending' ? (
+              <View accessibilityLiveRegion="polite" style={styles.pending}>
+                <View style={styles.pendingHeading}>
+                  <ClockIcon color={palette.teal} size={s(20)} />
+                  <Text style={styles.pendingTitle}>{t('customerShop.requestSent')}</Text>
+                </View>
+                <Text style={styles.muted}>
+                  {t('customerShop.requestWaiting', { shop: shop.name, when: relativeDayShort(shop.request.createdAt) })}
+                </Text>
+              </View>
+            ) : (
+              <>
+                <Text style={styles.muted}>{t('customerShop.noKhata')}</Text>
+                {shop.request?.status === 'declined' ? (
+                  <Text style={styles.muted}>{t('customerShop.requestDeclined')}</Text>
+                ) : null}
+                {requestError ? <Text style={styles.requestError}>{requestError.message}</Text> : null}
+                {requestError?.addPhone ? null : shop.requestsLeftToday > 0 ? (
+                  <Text style={styles.hint}>
+                    {t('customerShop.requestsLeft', { count: shop.requestsLeftToday, total: KHATA_REQUESTS_PER_DAY })}
+                  </Text>
+                ) : (
+                  <Text style={styles.requestError}>{t('errors.codes.request_limit')}</Text>
+                )}
+              </>
+            )}
+          </View>
+        )}
 
         <View style={styles.card}>
           <SectionLabel style={styles.cardLabel}>{t('customerShop.address')}</SectionLabel>
-          {address ? (
-            <>
-              <Text style={styles.addressLine}>{address.line1}</Text>
-              {address.line2 ? <Text style={styles.addressLine}>{address.line2}</Text> : null}
-              <Text style={styles.addressLine}>
-                {[address.city, address.state].filter(Boolean).join(', ')}
-                {address.pincode ? ` ${address.pincode}` : ''}
-              </Text>
-            </>
+          {addressText ? (
+            <Text numberOfLines={2} style={styles.addressLine}>
+              {addressText}
+            </Text>
           ) : (
             <Text style={styles.muted}>{t('customerShop.noAddress')}</Text>
-          )}
-        </View>
-
-        <View style={styles.card}>
-          <SectionLabel style={styles.cardLabel}>{t('customerShop.yourKhata')}</SectionLabel>
-          {khata ? (
-            <>
-              <Text style={styles.muted}>{balanceText(khata.balance, t)}</Text>
-              <Text style={[styles.balance, { color: owes ? palette.due : palette.teal }]}>
-                {formatPaise(khata.balance)}
-              </Text>
-              {khata.lastEntryAt ? (
-                <Text style={styles.muted}>
-                  {t('customerHome.lastEntry', { when: relativeDayShort(khata.lastEntryAt) })}
-                </Text>
-              ) : null}
-            </>
-          ) : shop.request?.status === 'pending' ? (
-            <View accessibilityLiveRegion="polite" style={styles.pending}>
-              <View style={styles.pendingHeading}>
-                <ClockIcon color={palette.teal} size={s(20)} />
-                <Text style={styles.pendingTitle}>{t('customerShop.requestSent')}</Text>
-              </View>
-              <Text style={styles.muted}>
-                {t('customerShop.requestWaiting', { shop: shop.name, when: relativeDayShort(shop.request.createdAt) })}
-              </Text>
-            </View>
-          ) : (
-            <>
-              <Text style={styles.muted}>{t('customerShop.noKhata')}</Text>
-              {shop.request?.status === 'declined' ? (
-                <Text style={styles.muted}>{t('customerShop.requestDeclined')}</Text>
-              ) : null}
-              {requestError ? <Text style={styles.requestError}>{requestError.message}</Text> : null}
-              {requestError?.addPhone ? null : shop.requestsLeftToday > 0 ? (
-                <Text style={styles.hint}>
-                  {t('customerShop.requestsLeft', { count: shop.requestsLeftToday, total: KHATA_REQUESTS_PER_DAY })}
-                </Text>
-              ) : (
-                <Text style={styles.requestError}>{t('errors.codes.request_limit')}</Text>
-              )}
-            </>
           )}
         </View>
       </ScrollView>
@@ -227,15 +256,17 @@ function createStyles(s: Scale) {
     },
     heading: {
       alignItems: 'center',
-      gap: s(6),
+      flexDirection: 'row',
+      gap: s(12),
       marginBottom: s(14),
     },
-    title: {
-      color: palette.text,
-      ...fonts.bold,
-      fontSize: s.font(20),
-      marginTop: s(2),
-      textAlign: 'center',
+    headingCopy: {
+      alignItems: 'flex-start',
+      flex: 1,
+      gap: s(4),
+    },
+    sectionLabel: {
+      marginBottom: s(8),
     },
     distancePill: {
       backgroundColor: palette.accentSoft,
@@ -246,13 +277,13 @@ function createStyles(s: Scale) {
     distanceText: {
       color: palette.accent,
       ...fonts.bold,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     meta: {
       color: palette.muted,
       ...fonts.regular,
       fontSize: s.font(13),
-      textAlign: 'center',
+      lineHeight: s.line(19),
     },
     muted: {
       color: palette.muted,
@@ -278,10 +309,6 @@ function createStyles(s: Scale) {
       fontSize: s.font(15),
       lineHeight: s.line(22),
     },
-    balance: {
-      ...fonts.extraBold,
-      fontSize: s.font(32),
-    },
     pending: {
       gap: s(6),
     },
@@ -305,7 +332,7 @@ function createStyles(s: Scale) {
     hint: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
       marginTop: s(6),
     },
     footer: {
@@ -313,8 +340,18 @@ function createStyles(s: Scale) {
       paddingHorizontal: s(20),
       paddingTop: s(12),
     },
-    loading: {
-      marginTop: s(32),
+    skeleton: {
+      flex: 1,
+    },
+    skeletonLines: {
+      gap: s(8),
+    },
+    skeletonSpacer: {
+      flex: 1,
+    },
+    skeletonButton: {
+      marginBottom: s(14),
+      marginTop: s(12),
     },
     errorState: {
       gap: s(12),

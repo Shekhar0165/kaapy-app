@@ -4,7 +4,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
-import { friendlyErrorMessage } from '../api/errors';
+import { friendlyErrorMessage, parseApiError } from '../api/errors';
 import {
   ACCOUNT_NUMBER_PATTERN,
   fetchBank,
@@ -19,17 +19,20 @@ import { FadeIn, motion } from '../animations/motion';
 import { useSuccess } from '../animations/Success';
 import { Chips } from '../components/Chips';
 import { FormInput } from '../components/FormInput';
+import { kycNeededPopup } from '../components/KycBanner';
+import { usePopup } from '../components/Popup';
 import { FormMessage } from '../components/FormMessage';
 import { BankIcon } from '../components/icons';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SecondaryButton } from '../components/SecondaryButton';
 import { SectionLabel } from '../components/SectionLabel';
-import type { ProfileStackParamList } from '../navigation';
+import { Bone, BoneCircle, BoneText, Skeleton } from '../components/Skeleton';
+import type { RootStackParamList } from '../navigation';
 import { fonts, palette, radius } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
 
-type Props = NativeStackScreenProps<ProfileStackParamList, 'BankAccount'>;
+type Props = NativeStackScreenProps<RootStackParamList, 'BankAccount'>;
 
 const ACCOUNT_TYPES: AccountType[] = ['savings', 'current'];
 
@@ -51,6 +54,7 @@ export function BankAccountScreen({ navigation, route }: Props) {
   const styles = createStyles(s);
   const { t } = useTranslation();
   const { celebrate } = useSuccess();
+  const { showPopup } = usePopup();
   const fromWithdraw = route.params?.fromWithdraw ?? false;
   const [saved, setSaved] = useState<BankDetails | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -152,6 +156,9 @@ export function BankAccountScreen({ navigation, route }: Props) {
       celebrate({ title: t('success.bankSaved') });
       if (fromWithdraw) navigation.goBack();
     } catch (failure) {
+      if (parseApiError(failure).code === 'kyc_required') {
+        showPopup(kycNeededPopup(t('kyc.requiredShop'), () => navigation.navigate('Kyc')));
+      }
       setError(friendlyErrorMessage(failure, 'bank.saveFailed'));
     } finally {
       setIsSaving(false);
@@ -171,7 +178,27 @@ export function BankAccountScreen({ navigation, route }: Props) {
               <PrimaryButton label={t('common.tryAgain')} onPress={load} />
             </View>
           ) : (
-            <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} style={styles.loading} />
+            // The saved-account card: bank badge, holder and number, then its four rows.
+            <Skeleton label={t('common.loading')}>
+              <View style={styles.paragraphSkeleton}>
+                <BoneText />
+              </View>
+              <View style={styles.savedCard}>
+                <View style={styles.savedTop}>
+                  <BoneCircle />
+                  <View style={styles.savedCopy}>
+                    <Bone height={16} width="50%" />
+                    <Bone height={14} width="35%" />
+                  </View>
+                </View>
+                {[0, 1, 2, 3].map((index) => (
+                  <View key={index} style={[styles.row, index === 3 && styles.rowLast]}>
+                    <Bone height={14} width="25%" />
+                    <Bone height={14} width="40%" />
+                  </View>
+                ))}
+              </View>
+            </Skeleton>
           )}
         </View>
       </SafeAreaView>
@@ -338,7 +365,7 @@ function createStyles(s: Scale) {
     message: { marginTop: s(12) },
     spacer: { flex: 1, minHeight: s(16) },
     cancel: { marginTop: s(10) },
-    loading: { marginTop: s(32) },
+    paragraphSkeleton: { marginBottom: s(14), paddingVertical: s(4) },
     errorState: { gap: s(12), paddingTop: s(16) },
     // Design .card with .bk2 rows, a green bank badge on top.
     savedCard: {

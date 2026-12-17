@@ -146,7 +146,7 @@ function createStyles(s: Scale) {
     label: {
       color: palette.muted,
       ...fonts.medium,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     message: {
       marginTop: s(12),

@@ -2,28 +2,24 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { friendlyErrorMessage } from '../../api/errors';
+import { AmountCard } from '../../components/AmountCard';
 import { Avatar } from '../../components/Avatar';
 import { ChevronRightIcon, MapPinIcon, PhoneIcon, ScanIcon, SearchIcon } from '../../components/icons';
 import { KaapyCreditCard } from '../../components/KaapyCreditCard';
-import { KaapyScoreCard } from '../../components/KaapyScoreCard';
+import { KycBanner, useKycStatus } from '../../components/KycBanner';
+import { KaapyScoreRow } from '../../components/KaapyScoreCard';
 import { PrimaryButton } from '../../components/PrimaryButton';
+import { SecondaryButton } from '../../components/SecondaryButton';
+import { NotificationBell } from '../../components/NotificationBell';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { SectionLabel } from '../../components/SectionLabel';
-import { fetchKhatas, fetchScore, fetchShops, type CustomerShop, type KaapyScore, type KhataList } from '../../customer/api';
+import { Bone, BoneCard, BoneRows, Skeleton, SkeletonListFooter } from '../../components/Skeleton';
+import { fetchCustomerKyc, fetchKhatas, fetchScore, fetchShops, type CustomerShop, type KaapyScore, type KhataList } from '../../customer/api';
 import { useCustomerSession } from '../../customer/CustomerSession';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import type { CustomerTabParamList, RootStackParamList } from '../../navigation';
@@ -39,6 +35,8 @@ type Props = CompositeScreenProps<
 >;
 
 const SEARCH_DEBOUNCE_MS = 300;
+/** Past this, the nearest shop is not really "near you": the list is called All shops. */
+const NEAR_LIMIT_METERS = 20000;
 
 type ShopsState = {
   items: CustomerShop[];
@@ -50,16 +48,18 @@ type ShopsState = {
 };
 
 /**
- * The customer's first page: what they owe in total (or a prompt to add their
- * mobile number), then every Kaapy shop, nearest first from their saved
+ * The customer's first page: what they owe in total with a Pay button (or a
+ * prompt to add their mobile number), their Kaapy credit in one line, their
+ * score in one row, then every Kaapy shop, nearest first from their saved
  * location, searchable by name. Shops where they have a khata show its balance.
- * Scan (top right) reads a shop's QR code to ask it for a khata.
+ * The bell (top right) opens Updates; Scan (middle of the tab bar) reads a shop's QR code.
  */
 export function CustomerHomeScreen({ navigation }: Props) {
   const { s } = useScale();
   const styles = createStyles(s);
   const { t } = useTranslation();
-  const { dataVersion } = useCustomerSession();
+  const { dataVersion, unreadCount } = useCustomerSession();
+  const kyc = useKycStatus(fetchCustomerKyc, navigation);
   const [khatas, setKhatas] = useState<KhataList | null>(null);
   const [score, setScore] = useState<KaapyScore | null>(null);
   const [shops, setShops] = useState<ShopsState | null>(null);
@@ -153,34 +153,41 @@ export function CustomerHomeScreen({ navigation }: Props) {
               <PrimaryButton label={t('common.tryAgain')} onPress={refresh} />
             </View>
           ) : (
-            <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} style={styles.loading} />
+            <Skeleton label={t('common.loading')} style={styles.skeleton}>
+              {/* What they owe with Pay, Kaapy credit in a line, the score row, search, then shops. */}
+              <BoneCard style={styles.skeletonCard}>
+                <Bone width="35%" />
+                <Bone height={38} width="50%" />
+                <Bone height={54} round={radius.button} />
+              </BoneCard>
+              <BoneCard style={styles.skeletonCard}>
+                <Bone width="30%" />
+                <Bone height={16} width="75%" />
+                <Bone height={8} round={4} />
+              </BoneCard>
+              <BoneCard style={styles.skeletonCard}>
+                <Bone height={16} width="55%" />
+              </BoneCard>
+              <Bone height={48} round={radius.input} />
+              <Bone height={11} width="30%" />
+              <BoneRows count={5} />
+            </Skeleton>
           )}
         </View>
       </SafeAreaView>
     );
   }
 
+  // "Near you" only when the nearest shop really is near.
+  const nearestMeters = shops.items[0]?.distanceMeters ?? null;
+  const nearby = shops.sortedBy === 'distance' && nearestMeters !== null && nearestMeters <= NEAR_LIMIT_METERS;
+
   const header = (
     <View>
       <ScreenHeader
-        right={
-          <Pressable
-            accessibilityHint={t('customerHome.scanHint')}
-            accessibilityRole="button"
-            hitSlop={6}
-            onPress={() => navigation.navigate('CustomerScan')}
-            style={({ pressed }) => [styles.scanButton, pressed && styles.pressed]}
-          >
-            <ScanIcon color={palette.onAccent} size={s(18)} />
-            <Text style={styles.scanText}>{t('customerHome.scan')}</Text>
-          </Pressable>
-        }
+        right={<NotificationBell onPress={() => navigation.navigate('CustomerUpdates')} unread={unreadCount} />}
         title={t('customerHome.shopsTitle')}
       />
-
-      {khatas ? <KaapyCreditCard credit={khatas.credit} onPay={() => navigation.navigate('CustomerPay')} /> : null}
-
-      {score ? <KaapyScoreCard onPress={() => navigation.navigate('CustomerScore')} score={score} /> : null}
 
       {khatas?.needsPhone ? (
         <View style={styles.phoneCard}>
@@ -192,22 +199,38 @@ export function CustomerHomeScreen({ navigation }: Props) {
           <PrimaryButton label={t('customerHome.addPhone')} onPress={() => navigation.navigate('CustomerPhone')} />
         </View>
       ) : khatas ? (
-        <View accessible style={styles.totalCard}>
-          <Text style={styles.totalLabel}>{t('customerHome.totalDue')}</Text>
-          <Text
-            adjustsFontSizeToFit
-            numberOfLines={1}
-            style={[styles.totalAmount, khatas.totalDue === 0 ? styles.totalSettled : null]}
-          >
-            {formatPaise(khatas.totalDue)}
-          </Text>
+        <AmountCard
+          amount={formatPaise(khatas.totalDue)}
+          label={khatas.totalDue > 0 ? t('customerHome.totalDue') : t('customerHome.oweNothing')}
+          tone={khatas.totalDue > 0 ? 'due' : 'good'}
+        >
           {khatas.totalAdvance > 0 ? (
             <Text style={styles.totalAdvance}>
               {t('customerHome.totalAdvance', { amount: formatPaise(khatas.totalAdvance) })}
             </Text>
           ) : null}
-        </View>
+          {khatas.totalDue > 0 ? (
+            <PrimaryButton
+              label={t('customerKhatas.pay')}
+              onPress={() => navigation.navigate('CustomerPay')}
+              style={styles.payButton}
+            />
+          ) : null}
+        </AmountCard>
       ) : null}
+
+      <KycBanner kyc={kyc} onPress={() => navigation.navigate('CustomerKyc')} />
+
+      {khatas ? (
+        <KaapyCreditCard
+          compact
+          credit={khatas.credit}
+          onKycNeeded={() => navigation.navigate('CustomerKyc')}
+          onPay={() => navigation.navigate('CustomerPay')}
+        />
+      ) : null}
+
+      {score ? <KaapyScoreRow onPress={() => navigation.navigate('CustomerScore')} score={score} /> : null}
 
       {error ? <Text style={styles.inlineError}>{error}</Text> : null}
 
@@ -239,7 +262,7 @@ export function CustomerHomeScreen({ navigation }: Props) {
       ) : null}
 
       <SectionLabel style={styles.sectionLabel}>
-        {shops.sortedBy === 'distance' ? t('customerHome.shopsNearYou') : t('customerHome.allShops')}
+        {nearby ? t('customerHome.shopsNearYou') : t('customerHome.allShops')}
       </SectionLabel>
     </View>
   );
@@ -252,14 +275,23 @@ export function CustomerHomeScreen({ navigation }: Props) {
         keyboardShouldPersistTaps="handled"
         keyExtractor={(item) => item.id}
         ListEmptyComponent={
-          <Text style={styles.empty}>
-            {shops.search ? t('customerHome.noShopMatch', { search: shops.search }) : t('customerHome.noShops')}
-          </Text>
+          <View style={styles.emptyState}>
+            <Text style={styles.empty}>
+              {shops.search ? t('customerHome.noShopMatch', { search: shops.search }) : t('customerHome.noShops')}
+            </Text>
+            {shops.search ? (
+              <SecondaryButton label={t('customerHome.clearSearch')} onPress={() => setQuery('')} />
+            ) : (
+              <PrimaryButton
+                icon={<ScanIcon color={palette.onAccent} size={s(20)} />}
+                label={t('customerKhatas.scan')}
+                onPress={() => navigation.navigate('CustomerScan')}
+              />
+            )}
+          </View>
         }
         ListFooterComponent={
-          isLoadingMore ? (
-            <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} style={styles.loading} />
-          ) : undefined
+          isLoadingMore ? <SkeletonListFooter label={t('common.loading')} /> : undefined
         }
         ListHeaderComponent={header}
         onEndReached={loadMore}
@@ -356,47 +388,14 @@ function createStyles(s: Scale) {
       paddingBottom: s(24),
       paddingHorizontal: s(20),
     },
-    scanButton: {
-      alignItems: 'center',
-      backgroundColor: palette.accent,
-      borderRadius: radius.pill,
-      flexDirection: 'row',
-      gap: s(6),
-      minHeight: s(36),
-      paddingHorizontal: s(14),
-    },
-    scanText: {
-      color: palette.onAccent,
-      ...fonts.semiBold,
-      fontSize: s.font(13),
-    },
-    totalCard: {
-      backgroundColor: palette.surface,
-      borderColor: palette.border,
-      borderRadius: radius.card,
-      borderWidth: 1,
-      marginBottom: s(12),
-      padding: s(14),
-    },
-    totalLabel: {
-      color: palette.muted,
-      ...fonts.regular,
-      fontSize: s.font(14),
-    },
-    totalAmount: {
-      color: palette.due,
-      ...fonts.extraBold,
-      fontSize: s.font(38),
-      marginTop: s(2),
-    },
-    totalSettled: {
-      color: palette.teal,
-    },
     totalAdvance: {
-      color: palette.teal,
+      color: palette.tealDark,
       ...fonts.semiBold,
       fontSize: s.font(13),
-      marginTop: s(2),
+      lineHeight: s.line(19),
+    },
+    payButton: {
+      marginTop: s(6),
     },
     sectionLabel: {
       paddingBottom: s(2),
@@ -463,7 +462,7 @@ function createStyles(s: Scale) {
     rowMeta: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     rowAmountColumn: {
       alignItems: 'flex-end',
@@ -476,15 +475,19 @@ function createStyles(s: Scale) {
     rowStatus: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     empty: {
       color: palette.muted,
       ...fonts.regular,
       fontSize: s.font(14),
       lineHeight: s.line(21),
-      paddingVertical: s(24),
+      paddingTop: s(24),
       textAlign: 'center',
+    },
+    emptyState: {
+      gap: s(14),
+      paddingBottom: s(24),
     },
     inlineError: {
       color: palette.danger,
@@ -492,8 +495,12 @@ function createStyles(s: Scale) {
       fontSize: s.font(14),
       marginBottom: s(12),
     },
-    loading: {
-      marginTop: s(32),
+    skeleton: {
+      gap: s(12),
+    },
+    skeletonCard: {
+      gap: s(8),
+      padding: s(14),
     },
     errorState: {
       gap: s(12),

@@ -161,7 +161,7 @@ describe('Customers list', () => {
     expect(screen.text()).toContain('Sunita Devi');
   });
 
-  test('shows the empty state; shops have no way to add a customer', async () => {
+  test('no bottom Add customer bar; a new shop gets Show my QR code in the empty state', async () => {
     api.fetchCustomers.mockResolvedValue(
       listResponse([], { summary: { customersWithDue: 0, totalCustomers: 0, totalDue: 0 } }),
     );
@@ -169,9 +169,27 @@ describe('Customers list', () => {
     const screen = await render(<HomeScreen navigation={navigation} route={{} as any} />);
 
     expect(screen.text()).toContain('No customers yet');
-    expect(screen.text()).not.toContain('Add customer');
-    expect(screen.root.findAll((node) => node.props.accessibilityLabel === 'Add customer')).toHaveLength(0);
-    expect(navigation.navigate).not.toHaveBeenCalled();
+    expect(screen.findButton('Add customer')).toBeUndefined();
+    await screen.pressButton('Show my QR code');
+    expect(navigation.navigate).toHaveBeenLastCalledWith('ShopQr');
+  });
+
+  test('with customers: no bottom bar and no QR button in the list', async () => {
+    api.fetchCustomers.mockResolvedValue(listResponse([customer()]));
+    const screen = await render(<HomeScreen navigation={makeNavigation()} route={{} as any} />);
+    expect(screen.findButton('Add customer')).toBeUndefined();
+    expect(screen.findButton('Show my QR code')).toBeUndefined();
+  });
+
+  test("tapping the shop's name opens its QR code", async () => {
+    api.fetchCustomers.mockResolvedValue(listResponse([customer()]));
+    const navigation = makeNavigation();
+    const screen = await render(<HomeScreen navigation={navigation} route={{} as any} />);
+    const row = screen.root.findAll(
+      (node) => node.props.accessibilityHint === 'Opens your shop QR code' && typeof node.props.onPress === 'function',
+    )[0];
+    await ReactTestRenderer.act(async () => row.props.onPress());
+    expect(navigation.navigate).toHaveBeenCalledWith('ShopQr');
   });
 
   test('shows an error with Retry', async () => {

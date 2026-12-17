@@ -156,7 +156,7 @@ function createStyles(s: Scale) {
     forgotLink: {
       color: palette.accent,
       ...fonts.bold,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
       paddingVertical: s(6),
     },
     message: {
@@ -179,7 +179,7 @@ function createStyles(s: Scale) {
     dividerLabel: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     footerLink: {
       marginTop: s(6),

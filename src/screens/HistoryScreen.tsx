@@ -2,7 +2,7 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -11,8 +11,10 @@ import { friendlyErrorMessage } from '../api/errors';
 import { fetchShopHistory, type ShopHistoryFilter, type ShopHistoryItem } from '../api/history';
 import { FadeIn, motion, ScalePressable } from '../animations/motion';
 import { Chips } from '../components/Chips';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, BankIcon, WalletIcon } from '../components/icons';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { Bone, BoneRows, Skeleton, SkeletonListFooter } from '../components/Skeleton';
 import {
   fetchCustomerHistory,
   fetchKhatas,
@@ -21,8 +23,8 @@ import {
 } from '../customer/api';
 import { useCustomerSession } from '../customer/CustomerSession';
 import { t as translate } from '../i18n';
-import type { CustomerTabParamList, MainTabParamList, RootStackParamList } from '../navigation';
-import { fonts, palette, radius, raisesBalance } from '../theme/theme';
+import type { CustomerTabParamList, MainTabScreenProps, RootStackParamList } from '../navigation';
+import { entryColors, fonts, palette, radius, raisesBalance } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
 import { formatIstTime, istDayKey, istDayLabel } from '../utils/datetime';
 import { customerEntryTitle, shopEntryTitle } from '../utils/entryText';
@@ -36,12 +38,19 @@ import { paymentSplitLine } from './customer/CustomerPaymentsScreen';
 
 type HistoryIcon = 'out' | 'in' | 'interest' | 'bank' | 'wallet';
 
-/** One row as drawn: what the item says, its colour and icon, and (for entries) where a tap goes. */
+/**
+ * One row as drawn. Line 1: who or what (`title`). Line 2: what happened
+ * (`kind`, e.g. "You gave", in the row's colour) and `detail` (note, time).
+ * The icon sits in a circle tinted with `soft`.
+ */
 export type HistoryRowData = {
   title: string;
+  kind?: string;
   detail: string;
   amount: number;
   color: string;
+  /** The icon circle's tint (defaults to the brand's soft green). */
+  soft?: string;
   icon: HistoryIcon;
   onPress?: () => void;
 };
@@ -211,11 +220,11 @@ export function HistoryView<Item extends { id: string; at: string }, Filter exte
 
   const header = (
     <View>
-      <Text accessibilityRole="header" style={styles.title}>
-        {t('history.title')}
-      </Text>
+      <ScreenHeader title={t('history.title')} />
       {feed.totals ? (
-        <FadeIn delay={motion.stagger} from="scale" style={styles.totals}>
+        <FadeIn delay={motion.stagger} from="scale">
+          <Text style={styles.totalsCaption}>{t('history.allTime')}</Text>
+          <View style={styles.totals}>
           <View accessible style={styles.totalCard}>
             <Text style={styles.totalLabel}>{totalLabels[0]}</Text>
             <Text style={[styles.totalAmount, { color: palette.due }]}>{formatPaise(feed.totals.out)}</Text>
@@ -223,6 +232,7 @@ export function HistoryView<Item extends { id: string; at: string }, Filter exte
           <View accessible style={styles.totalCard}>
             <Text style={styles.totalLabel}>{totalLabels[1]}</Text>
             <Text style={[styles.totalAmount, { color: palette.teal }]}>{formatPaise(feed.totals.in)}</Text>
+          </View>
           </View>
         </FadeIn>
       ) : null}
@@ -232,7 +242,15 @@ export function HistoryView<Item extends { id: string; at: string }, Filter exte
 
   let emptyState: ReactNode;
   if (feed.status === 'loading') {
-    emptyState = <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} style={styles.loading} />;
+    // A day header and entry rows, like the list it turns into.
+    emptyState = (
+      <Skeleton label={t('common.loading')}>
+        <View style={styles.dayHeaderSkeleton}>
+          <Bone width="25%" />
+        </View>
+        <BoneRows count={6} />
+      </Skeleton>
+    );
   } else if (feed.status === 'error') {
     emptyState = (
       <View style={styles.errorState}>
@@ -245,7 +263,7 @@ export function HistoryView<Item extends { id: string; at: string }, Filter exte
   }
 
   const footer = feed.isLoadingMore ? (
-    <ActivityIndicator accessibilityLabel={t('history.loadingMore')} color={palette.accent} style={styles.footer} />
+    <SkeletonListFooter label={t('history.loadingMore')} />
   ) : feed.loadMoreError ? (
     <Pressable accessibilityRole="button" onPress={feed.loadMore} style={styles.footer}>
       <Text style={styles.footerError}>{t('history.loadMoreFailed')}</Text>
@@ -285,10 +303,11 @@ export function HistoryView<Item extends { id: string; at: string }, Filter exte
 }
 
 function HistoryRow({ row, s, styles }: { row: HistoryRowData; s: Scale; styles: ReturnType<typeof createStyles> }) {
-  const label = [row.title, row.detail, formatPaise(row.amount)].filter(Boolean).join('. ');
-  const iconColor = palette.accent;
+  const label = [row.title, row.kind, row.detail, formatPaise(row.amount)].filter(Boolean).join('. ');
+  // Entries take their own colour (You gave orange, You got green); the rest the brand green.
+  const iconColor = row.soft ? row.color : palette.accent;
   let icon: ReactNode;
-  if (row.icon === 'interest') icon = <Text style={styles.rowIconText}>%</Text>;
+  if (row.icon === 'interest') icon = <Text style={[styles.rowIconText, { color: iconColor }]}>%</Text>;
   else if (row.icon === 'bank') icon = <BankIcon color={iconColor} size={s(18)} strokeWidth={2.2} />;
   else if (row.icon === 'wallet') icon = <WalletIcon color={iconColor} size={s(18)} strokeWidth={2.2} />;
   else {
@@ -297,15 +316,21 @@ function HistoryRow({ row, s, styles }: { row: HistoryRowData; s: Scale; styles:
   }
   const content = (
     <>
-      <View style={styles.rowIcon}>{icon}</View>
+      <View style={[styles.rowIcon, row.soft ? { backgroundColor: row.soft } : null]}>{icon}</View>
       <View style={styles.rowCopy}>
         <Text numberOfLines={1} style={styles.rowTitle}>
           {row.title}
         </Text>
-        {row.detail ? (
-          <Text numberOfLines={1} style={styles.rowDetail}>
-            {row.detail}
-          </Text>
+        {/* What happened is never cut short (it may wrap); only a long note is. */}
+        {row.kind || row.detail ? (
+          <View style={styles.rowLine}>
+            {row.kind ? <Text style={[styles.rowKind, { color: row.color }]}>{row.kind}</Text> : null}
+            {row.detail ? (
+              <Text numberOfLines={2} style={styles.rowDetail}>
+                {row.kind ? `· ${row.detail}` : row.detail}
+              </Text>
+            ) : null}
+          </View>
         ) : null}
       </View>
       <Text style={[styles.rowAmount, { color: row.color }]}>{formatPaise(row.amount)}</Text>
@@ -361,39 +386,35 @@ export function shopHistoryRow(item: ShopHistoryItem): HistoryRowData {
     case 'entry':
       return {
         amount: item.amount,
-        color: raisesBalance(item.type) ? palette.due : palette.teal,
-        detail: joinDetail(item.note, formatIstTime(item.at)),
+        color: entryColors[item.type].main,
+        detail: joinDetail(formatIstTime(item.at), item.note),
         icon: item.type === 'interest' ? 'interest' : raisesBalance(item.type) ? 'out' : 'in',
-        title: `${item.customerName} · ${shopEntryTitle(item.type)}`,
+        kind: shopEntryTitle(item.type),
+        soft: entryColors[item.type].soft,
+        title: item.customerName,
       };
     case 'withdrawal':
       return {
         amount: item.amount,
         color: payoutColor(item.status),
-        detail: joinDetail(
-          translate(`withdraw.status.${item.status}`),
-          translate('history.youGet', { amount: formatPaise(item.netAmount) }),
-          formatIstTime(item.at),
-        ),
+        detail: joinDetail(translate('history.youGet', { amount: formatPaise(item.netAmount) }), formatIstTime(item.at)),
         icon: 'bank',
+        kind: translate(`withdraw.status.${item.status}`),
         title: translate('history.withdrawalTo', { bank: item.bankName, last4: item.accountNumberLast4 }),
       };
     case 'cash_out':
       return {
         amount: item.amount,
         color: payoutColor(item.status),
-        detail: joinDetail(
-          translate(`withdraw.status.${item.status}`),
-          translate('history.youGet', { amount: formatPaise(item.netAmount) }),
-          formatIstTime(item.at),
-        ),
+        detail: joinDetail(translate('history.youGet', { amount: formatPaise(item.netAmount) }), formatIstTime(item.at)),
         icon: 'wallet',
+        kind: translate(`withdraw.status.${item.status}`),
         title: `${translate('history.cashOut')} · ${item.customerName}`,
       };
   }
 }
 
-type ShopProps = BottomTabScreenProps<MainTabParamList, 'History'>;
+type ShopProps = MainTabScreenProps<'History'>;
 
 /** Bumps a counter whenever the tab regains focus (not its first focus). */
 function useFocusCount(navigation: { addListener: (event: 'focus', listener: () => void) => () => void }): number {
@@ -421,6 +442,9 @@ export function HistoryScreen({ navigation }: ShopProps) {
 
   const toRow = (item: ShopHistoryItem): HistoryRowData => {
     const row = shopHistoryRow(item);
+    // Any record with a transaction ID opens its details (which can open the khata).
+    const { ref } = item;
+    if (ref) return { ...row, onPress: () => navigation.navigate('TransactionDetails', { ref }) };
     if (item.source !== 'entry') return row;
     const { customerId } = item;
     return {
@@ -479,9 +503,11 @@ export function customerHistoryRow(item: CustomerHistoryItem): HistoryRowData {
   return {
     amount: item.amount,
     color: owed ? palette.due : palette.teal,
-    detail: joinDetail(note, formatIstTime(item.at)),
+    detail: joinDetail(formatIstTime(item.at), note),
     icon: item.type === 'interest' ? 'interest' : owed ? 'out' : 'in',
-    title: `${item.shopName} · ${customerEntryTitle(item.type)}`,
+    kind: customerEntryTitle(item.type),
+    soft: owed ? palette.dueSoft : palette.tealSoft,
+    title: item.shopName,
   };
 }
 
@@ -514,6 +540,8 @@ export function CustomerHistoryScreen({ navigation }: CustomerProps) {
 
   const toRow = (item: CustomerHistoryItem): HistoryRowData => {
     const row = customerHistoryRow(item);
+    const { ref } = item;
+    if (ref) return { ...row, onPress: () => navigation.navigate('TransactionDetails', { ref }) };
     if (item.source !== 'entry') return row;
     const { shopId } = item;
     return { ...row, onPress: () => openKhata(shopId) };
@@ -533,8 +561,8 @@ export function CustomerHistoryScreen({ navigation }: CustomerProps) {
 function createStyles(s: Scale) {
   return StyleSheet.create({
     safeArea: { backgroundColor: palette.background, flex: 1 },
-    content: { flexGrow: 1, paddingBottom: s(24), paddingHorizontal: s(20), paddingTop: s(12) },
-    title: { color: palette.text, ...fonts.bold, fontSize: s.font(20), paddingBottom: s(12) },
+    content: { flexGrow: 1, paddingBottom: s(24), paddingHorizontal: s(20) },
+    totalsCaption: { color: palette.muted, ...fonts.bold, fontSize: s.font(13), marginBottom: s(6) },
     totals: { flexDirection: 'row', gap: s(10), marginBottom: s(12) },
     totalCard: {
       backgroundColor: palette.surface,
@@ -546,10 +574,10 @@ function createStyles(s: Scale) {
     },
     totalLabel: { color: palette.muted, ...fonts.regular, fontSize: s.font(13) },
     totalAmount: { ...fonts.bold, fontSize: s.font(20), marginTop: s(2) },
-    dayHeader: { color: palette.muted, ...fonts.bold, fontSize: s.font(12), paddingBottom: s(2), paddingTop: s(14) },
+    dayHeader: { color: palette.muted, ...fonts.bold, fontSize: s.font(13), paddingBottom: s(2), paddingTop: s(14) },
     empty: { color: palette.muted, ...fonts.regular, fontSize: s.font(14), paddingTop: s(24), textAlign: 'center' },
     errorState: { gap: s(12), paddingTop: s(16) },
-    loading: { marginTop: s(32) },
+    dayHeaderSkeleton: { paddingBottom: s(4), paddingTop: s(16) },
     footer: { alignItems: 'center', paddingVertical: s(16) },
     footerError: { color: palette.danger, ...fonts.semiBold, fontSize: s.font(13), textAlign: 'center' },
     row: {
@@ -572,7 +600,9 @@ function createStyles(s: Scale) {
     rowIconText: { color: palette.accent, ...fonts.bold, fontSize: s.font(17) },
     rowCopy: { flex: 1, gap: s(2) },
     rowTitle: { color: palette.text, ...fonts.semiBold, fontSize: s.font(15) },
-    rowDetail: { color: palette.muted, ...fonts.regular, fontSize: s.font(12) },
+    rowLine: { alignItems: 'baseline', columnGap: s(4), flexDirection: 'row', flexWrap: 'wrap' },
+    rowKind: { ...fonts.semiBold, fontSize: s.font(13) },
+    rowDetail: { color: palette.muted, flexShrink: 1, ...fonts.regular, fontSize: s.font(13) },
     rowAmount: { ...fonts.bold, fontSize: s.font(15) },
   });
 }

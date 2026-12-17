@@ -206,7 +206,7 @@ function createStyles(s: Scale) {
     entryNote: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     entryAmountColumn: {
       alignItems: 'flex-end',

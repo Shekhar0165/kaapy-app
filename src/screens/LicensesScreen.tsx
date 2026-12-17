@@ -58,6 +58,6 @@ function createStyles(s: Scale) {
       paddingVertical: s(14),
     },
     name: { color: palette.text, flexShrink: 1, fontSize: s.font(15) },
-    meta: { color: palette.muted, fontSize: s.font(12), textAlign: 'right' },
+    meta: { color: palette.muted, fontSize: s.font(13), textAlign: 'right' },
   });
 }

@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AxiosError, AxiosHeaders } from 'axios';
 
 import { AuthProvider } from '../src/auth';
+import { PopupProvider } from '../src/components/Popup';
 import { ToastProvider } from '../src/components/Toast';
 import { CustomerSessionProvider } from '../src/customer/CustomerSession';
 import { ShopProvider } from '../src/shop/ShopProvider';
@@ -34,6 +35,7 @@ export function makeNavigation() {
     goBack: jest.fn(),
     navigate: jest.fn(),
     popTo: jest.fn(),
+    push: jest.fn(),
     replace: jest.fn(),
     setParams: jest.fn(),
   } as any;
@@ -47,7 +49,9 @@ export async function render(element: React.ReactElement, { withShop = true } = 
       <AuthProvider>
         <CustomerSessionProvider>
           <SafeAreaProvider initialMetrics={metrics}>
-            <ToastProvider>{withShop ? <ShopProvider>{element}</ShopProvider> : element}</ToastProvider>
+            <ToastProvider>
+              <PopupProvider>{withShop ? <ShopProvider>{element}</ShopProvider> : element}</PopupProvider>
+            </ToastProvider>
           </SafeAreaProvider>
         </CustomerSessionProvider>
       </AuthProvider>,
@@ -95,7 +99,9 @@ export async function render(element: React.ReactElement, { withShop = true } = 
           <AuthProvider>
             <CustomerSessionProvider>
               <SafeAreaProvider initialMetrics={metrics}>
-                <ToastProvider>{withShop ? <ShopProvider>{next}</ShopProvider> : next}</ToastProvider>
+                <ToastProvider>
+                  <PopupProvider>{withShop ? <ShopProvider>{next}</ShopProvider> : next}</PopupProvider>
+                </ToastProvider>
               </SafeAreaProvider>
             </CustomerSessionProvider>
           </AuthProvider>,
@@ -144,6 +150,23 @@ export async function render(element: React.ReactElement, { withShop = true } = 
         button.props.onPress();
       });
       return button;
+    },
+    /**
+     * Presses a button in the open popup. The popup renders last, so this is the
+     * last button with that text (its button often repeats the one that opened it).
+     */
+    pressPopupButton: async (text: string) => {
+      const buttons = root.findAll(
+        (node) =>
+          node.props.accessibilityRole === 'button' &&
+          typeof node.props.onPress === 'function' &&
+          textInside(node).includes(text),
+      );
+      const button = buttons.at(-1);
+      if (!button) throw new Error(`No popup button with text "${text}"`);
+      await ReactTestRenderer.act(async () => {
+        await button.props.onPress();
+      });
     },
     /** Lets timers (debounce) and pending promises settle. */
     advance: async (ms: number) => {

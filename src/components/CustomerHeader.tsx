@@ -17,7 +17,7 @@ type Props = {
 /** Green and gold top bar for one customer: round back button, avatar, name (20px bold) and muted lines under it. */
 export function CustomerHeader({ name, subtitle, detail, tone, onBack }: Props) {
   const { s } = useScale();
-  const subStyle = [styles.subtitle, fonts.regular, { fontSize: s.font(12), lineHeight: s.line(16) }];
+  const subStyle = [styles.subtitle, fonts.regular, { fontSize: s.font(13), lineHeight: s.line(16) }];
 
   return (
     <View style={[styles.row, { gap: s(10), minHeight: s(46), paddingBottom: s(12), paddingTop: s(8) }]}>

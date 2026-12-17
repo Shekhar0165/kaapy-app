@@ -7,6 +7,8 @@ export type EntryType = 'gave' | 'got';
 
 export type ApiTransaction = {
   id: string;
+  /** Short transaction ID (KP-XXXX-XXXX); null on old records. */
+  ref: string | null;
   customerId: string;
   /** interest and kaapy_paid are added by Kaapy, never by the shop. */
   type: LedgerEntryType;

@@ -350,6 +350,16 @@ export function WalletIcon(props: IconProps) {
   );
 }
 
+/** Lucide "copy": two overlapping sheets (Copy the transaction ID). */
+export function CopyIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z" />
+      <Path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2" />
+    </StrokeIcon>
+  );
+}
+
 /** Lucide "landmark": a bank (the shop's bank account). */
 export function BankIcon(props: IconProps) {
   return (
@@ -360,6 +370,48 @@ export function BankIcon(props: IconProps) {
       <Path d="M18 18v-7" />
       <Path d="M3 22h18" />
       <Path d="M6 18v-7" />
+    </StrokeIcon>
+  );
+}
+
+/** Lucide "shield-check": KYC (identity checked). */
+export function ShieldCheckIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+      <Path d="m9 12 2 2 4-4" />
+    </StrokeIcon>
+  );
+}
+
+/** Lucide "log-out". */
+export function LogOutIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <Path d="m16 17 5-5-5-5" />
+      <Path d="M21 12H9" />
+    </StrokeIcon>
+  );
+}
+
+/** Lucide "camera": taking a photo. */
+export function CameraIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+      <Circle cx="12" cy="13" r="3" />
+    </StrokeIcon>
+  );
+}
+
+/** Lucide "circle-alert": something went wrong. */
+export function AlertIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <Circle cx="12" cy="12" r="10" />
+      <Path d="M12 8v4" />
+      <Path d="M12 16h.01" />
     </StrokeIcon>
   );
 }

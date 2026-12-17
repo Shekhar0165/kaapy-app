@@ -2,16 +2,19 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { friendlyErrorMessage } from '../../api/errors';
+import { AmountCard } from '../../components/AmountCard';
 import { Avatar } from '../../components/Avatar';
 import { ChevronRightIcon, PhoneIcon, ScanIcon } from '../../components/icons';
 import { KaapyCreditCard } from '../../components/KaapyCreditCard';
 import { PrimaryButton } from '../../components/PrimaryButton';
+import { NotificationBell } from '../../components/NotificationBell';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { Bone, BoneCard, BoneRows, Skeleton } from '../../components/Skeleton';
 import { fetchKhatas, type Khata, type KhataList } from '../../customer/api';
 import { useCustomerSession } from '../../customer/CustomerSession';
 import type { CustomerTabParamList, RootStackParamList } from '../../navigation';
@@ -35,7 +38,7 @@ export function CustomerKhatasScreen({ navigation }: Props) {
   const { s } = useScale();
   const styles = createStyles(s);
   const { t } = useTranslation();
-  const { dataVersion } = useCustomerSession();
+  const { dataVersion, unreadCount } = useCustomerSession();
   const [list, setList] = useState<KhataList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -59,7 +62,12 @@ export function CustomerKhatasScreen({ navigation }: Props) {
     setIsRefreshing(false);
   }
 
-  const title = <ScreenHeader title={t('customerKhatas.title')} />;
+  const title = (
+    <ScreenHeader
+      right={<NotificationBell onPress={() => navigation.navigate('CustomerUpdates')} unread={unreadCount} />}
+      title={t('customerKhatas.title')}
+    />
+  );
 
   if (!list) {
     return (
@@ -72,7 +80,22 @@ export function CustomerKhatasScreen({ navigation }: Props) {
               <PrimaryButton label={t('common.tryAgain')} onPress={refresh} />
             </View>
           ) : (
-            <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} style={styles.loading} />
+            <Skeleton label={t('common.loading')}>
+              {/* What they owe with its pay button, Kaapy credit, then one row per shop. */}
+              <BoneCard style={styles.skeletonCard}>
+                <Bone width="35%" />
+                <Bone height={38} width="55%" />
+                <Bone height={54} round={radius.button} />
+              </BoneCard>
+              <View style={[styles.hero, styles.skeletonHero]}>
+                <Bone onAccent width="35%" />
+                <Bone height={38} onAccent width="50%" />
+                <Bone height={24} onAccent round={12} width="40%" />
+                <Bone height={8} onAccent round={4} style={styles.skeletonTrack} />
+                <Bone height={13} onAccent width="85%" />
+              </View>
+              <BoneRows count={4} />
+            </Skeleton>
           )}
         </View>
       </SafeAreaView>
@@ -92,32 +115,34 @@ export function CustomerKhatasScreen({ navigation }: Props) {
           <PrimaryButton label={t('customerHome.addPhone')} onPress={() => navigation.navigate('CustomerPhone')} />
         </View>
       ) : list.items.length > 0 ? (
-        <FadeIn from="scale" style={styles.hero}>
-          <View accessible>
-            <Text style={styles.heroLabel}>{t('customerHome.totalDue')}</Text>
-            <Text adjustsFontSizeToFit numberOfLines={1} style={styles.heroAmount}>
-              {formatPaise(list.totalDue)}
-            </Text>
+        <FadeIn from="scale">
+          <AmountCard
+            amount={formatPaise(list.totalDue)}
+            label={list.totalDue > 0 ? t('customerHome.totalDue') : t('customerHome.oweNothing')}
+            tone={list.totalDue > 0 ? 'due' : 'good'}
+          >
             {list.totalAdvance > 0 ? (
-              <View style={styles.pill}>
-                <Text style={styles.pillText}>
-                  {t('customerHome.totalAdvance', { amount: formatPaise(list.totalAdvance) })}
-                </Text>
-              </View>
+              <Text style={styles.advance}>
+                {t('customerHome.totalAdvance', { amount: formatPaise(list.totalAdvance) })}
+              </Text>
             ) : null}
-          </View>
-          {/* Gold on the green hero: pay Kaapy online, split across what is owed. */}
-          <PrimaryButton
-            color={palette.gold}
-            label={t('customerKhatas.pay')}
-            onPress={() => navigation.navigate('CustomerPay')}
-            style={styles.payButton}
-            textColor={palette.onGold}
-          />
+            {/* Pay Kaapy online, split across what is owed. */}
+            {list.totalDue > 0 ? (
+              <PrimaryButton
+                label={t('customerKhatas.pay')}
+                onPress={() => navigation.navigate('CustomerPay')}
+                style={styles.payButton}
+              />
+            ) : null}
+          </AmountCard>
         </FadeIn>
       ) : null}
       <FadeIn delay={motion.stagger}>
-        <KaapyCreditCard credit={list.credit} onPay={() => navigation.navigate('CustomerPay')} />
+        <KaapyCreditCard
+          credit={list.credit}
+          onKycNeeded={() => navigation.navigate('CustomerKyc')}
+          onPay={() => navigation.navigate('CustomerPay')}
+        />
       </FadeIn>
       {error ? <Text style={styles.inlineError}>{error}</Text> : null}
     </View>
@@ -220,39 +245,21 @@ function createStyles(s: Scale) {
       paddingBottom: s(24),
       paddingHorizontal: s(20),
     },
-    // The board's green "You owe in total" hero.
+    // The green Kaapy credit hero's skeleton.
     hero: {
       backgroundColor: palette.accent,
       borderRadius: radius.hero,
       marginBottom: s(12),
       padding: s(18),
     },
-    heroLabel: {
-      color: 'rgba(255,255,255,0.85)',
-      ...fonts.medium,
-      fontSize: s.font(14),
-    },
-    heroAmount: {
-      color: palette.onAccent,
-      ...fonts.extraBold,
-      fontSize: s.font(38),
-      marginBottom: s(8),
-      marginTop: s(2),
-    },
-    pill: {
-      alignSelf: 'flex-start',
-      backgroundColor: 'rgba(255,255,255,0.16)',
-      borderRadius: radius.pill,
-      paddingHorizontal: s(10),
-      paddingVertical: s(5),
-    },
-    pillText: {
-      color: palette.onAccent,
-      ...fonts.medium,
-      fontSize: s.font(12),
+    advance: {
+      color: palette.tealDark,
+      ...fonts.semiBold,
+      fontSize: s.font(13),
+      lineHeight: s.line(19),
     },
     payButton: {
-      marginTop: s(14),
+      marginTop: s(6),
     },
     row: {
       alignItems: 'center',
@@ -277,7 +284,7 @@ function createStyles(s: Scale) {
     rowMeta: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     rowAmountColumn: {
       alignItems: 'flex-end',
@@ -290,7 +297,7 @@ function createStyles(s: Scale) {
     rowStatus: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     emptyState: {
       gap: s(10),
@@ -316,8 +323,16 @@ function createStyles(s: Scale) {
       fontSize: s.font(14),
       marginBottom: s(12),
     },
-    loading: {
-      marginTop: s(32),
+    skeletonHero: {
+      gap: s(8),
+    },
+    skeletonCard: {
+      gap: s(8),
+      marginBottom: s(12),
+      padding: s(14),
+    },
+    skeletonTrack: {
+      marginTop: s(4),
     },
     errorState: {
       gap: s(12),

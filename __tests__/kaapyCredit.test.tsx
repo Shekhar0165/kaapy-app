@@ -51,6 +51,7 @@ function entry(overrides: Partial<ApiTransaction>): ApiTransaction {
     id: 't1',
     note: null,
     notification: { status: 'skipped' },
+    ref: null,
     type: 'gave',
     ...overrides,
   };
@@ -86,7 +87,7 @@ describe('Ledger: interest, no cash-out', () => {
     const screen = await render(<LedgerScreen navigation={navigation} route={{ params: { customerId: 'c1' } } as any} />);
     const text = screen.text();
     expect(text).toContain('Interest (2% this month)');
-    expect(text).toContain('your 1%: ₹1');
+    expect(text).toContain('you keep ₹1');
     expect(text).not.toMatch(/Cash out|UPI/);
   });
 
@@ -99,7 +100,7 @@ describe('Ledger: interest, no cash-out', () => {
     });
     const settled = await render(<LedgerScreen navigation={makeNavigation()} route={{ params: { customerId: 'c1' } } as any} />);
     expect(settled.text()).toContain('Paid by Kaapy');
-    expect(settled.text()).toContain('you cashed out; Kaapy pays you');
+    expect(settled.text()).toContain('Kaapy paid you this. The customer now owes Kaapy.');
   });
 });
 
@@ -115,7 +116,7 @@ describe('Kaapy-paid udhaar the shop withdrew', () => {
     });
     const screen = await render(<LedgerScreen navigation={makeNavigation()} route={{ params: { customerId: 'c1' } } as any} />);
     expect(screen.text()).toContain('₹10');
-    expect(screen.text()).toContain('₹20 received from Kaapy. Ramesh pays Kaapy back.');
+    expect(screen.text()).toContain('Kaapy paid you ₹20 of this. Ramesh pays Kaapy back.');
     expect(screen.text()).not.toContain('₹30');
   });
 
@@ -130,7 +131,7 @@ describe('Kaapy-paid udhaar the shop withdrew', () => {
     });
     const screen = await render(<LedgerScreen navigation={makeNavigation()} route={{ params: { customerId: 'c1' } } as any} />);
     expect(screen.text()).not.toContain('owes you');
-    expect(screen.text()).toContain('₹20 received from Kaapy.');
+    expect(screen.text()).toContain('Kaapy paid you ₹20 of this.');
   });
 });
 
@@ -214,7 +215,7 @@ describe('Cash into the customer\'s Kaapy wallet', () => {
     await screen.pressButton('Save entry');
     expect(transactions.createTransaction).toHaveBeenCalled();
     expect(screen.text()).toContain(
-      "You can add money to Ramesh's Kaapy wallet only from your own Kaapy balance, which is ₹50 now. The most you can enter is ₹50.",
+      "Ramesh paid more than they owe. You can save the extra in their Kaapy wallet only up to your money with Kaapy (₹50). Enter ₹50 or less.",
     );
   });
 });

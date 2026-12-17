@@ -2,7 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios, { type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios';
 import { jwtDecode } from 'jwt-decode';
 
+import type { Complaint, ComplaintPage, ComplaintReason, ComplaintRecipient, ComplaintStatus } from '../api/complaints';
 import { apiConfig } from '../api/config';
+import type { RecordDetails } from '../api/history';
+import { kycUploadRequest, type KycPhoto, type KycView } from '../api/kyc';
 import type { LedgerEntryType } from '../theme/theme';
 
 /**
@@ -256,6 +259,8 @@ export type KhataList = {
 
 export type KhataEntry = {
   id: string;
+  /** Short transaction ID (KP-XXXX-XXXX); null on old records. */
+  ref: string | null;
   /** 'gave': you took; 'got': you paid; 'interest': monthly 2%; 'kaapy_paid': Kaapy paid the shop for you. */
   type: LedgerEntryType;
   amount: number;
@@ -462,6 +467,8 @@ export type PaymentAllocation = {
 
 export type Payment = {
   id: string;
+  /** Short transaction ID (KP-XXXX-XXXX); null on old records. */
+  ref: string | null;
   orderId: string;
   amount: number;
   status: 'created' | 'paid' | 'failed';
@@ -497,6 +504,7 @@ export type CustomerHistoryItem =
    */
   | {
       id: string;
+      ref: string | null;
       source: 'entry';
       at: string;
       type: 'gave' | 'got' | 'interest' | 'wallet_paid' | 'kaapy_paid' | 'to_wallet';
@@ -508,6 +516,7 @@ export type CustomerHistoryItem =
   /** A paid online payment (top-up), with where it went. */
   | {
       id: string;
+      ref: string | null;
       source: 'payment';
       at: string;
       amount: number;
@@ -526,6 +535,10 @@ export const fetchCustomerHistory = (params: { filter?: CustomerHistoryFilter; c
   request<CustomerHistory>('/customer/history', {
     params: { cursor: params.cursor ?? undefined, filter: params.filter ?? 'all', limit: 30 },
   });
+
+/** The customer's record (entry or payment) with this ref. Errors: 404 when it isn't theirs (or doesn't exist). */
+export const fetchCustomerRecord = (ref: string) =>
+  request<RecordDetails>(`/customer/history/items/${encodeURIComponent(ref)}`);
 
 // ---- Kaapy score -----------------------------------------------------------
 
@@ -623,3 +636,53 @@ export type KaapyScore = {
 
 /** Also checks for recovery on the spot, so a payment just made shows up at once. */
 export const fetchScore = () => request<KaapyScore>('/customer/score');
+
+// ---- KYC (Aadhaar) ---------------------------------------------------------
+
+export const fetchCustomerKyc = () => request<KycView>('/customer/kyc');
+
+/** Errors: 409 aadhaar_already_used / kyc_pending / kyc_already_verified, 429 kyc_too_many_attempts, 503 kyc_unavailable. */
+export const submitCustomerKyc = (photos: { front: KycPhoto; back: KycPhoto; selfie: KycPhoto }) =>
+  request<KycView>('/customer/kyc', kycUploadRequest(photos));
+
+// ---- Complaints ------------------------------------------------------------
+
+/**
+ * About one of the customer's records: to the shop (khata entries only) or to
+ * Kaapy. Errors: 404, 400 complaint_not_allowed, 409 complaint_exists
+ * {complaintRef}, 429 complaint_limit (5 a day).
+ */
+export const createCustomerComplaint = (details: {
+  recordRef: string;
+  sentTo: ComplaintRecipient;
+  reason: ComplaintReason;
+  message?: string;
+}) =>
+  request<Complaint>('/customer/complaints', {
+    data: {
+      reason: details.reason,
+      recordRef: details.recordRef,
+      sentTo: details.sentTo,
+      ...(details.message ? { message: details.message } : {}),
+    },
+    method: 'POST',
+  });
+
+/** Newest first. */
+export const fetchCustomerComplaints = (params: { status?: ComplaintStatus; cursor?: string | null; limit?: number } = {}) =>
+  request<ComplaintPage>('/customer/complaints', {
+    params: { cursor: params.cursor ?? undefined, limit: params.limit ?? 30, status: params.status },
+  });
+
+export const fetchCustomerComplaint = (ref: string) => request<Complaint>(`/customer/complaints/${encodeURIComponent(ref)}`);
+
+/** A follow-up on an open complaint. Errors: 409 complaint_closed. */
+export const replyToCustomerComplaint = (ref: string, text: string) =>
+  request<Complaint>(`/customer/complaints/${encodeURIComponent(ref)}/replies`, { data: { text }, method: 'POST' });
+
+/**
+ * Sends a complaint to the shop on to Kaapy, with the replies so far: a new,
+ * linked complaint. Errors: 409 complaint_escalated / complaint_exists {complaintRef}.
+ */
+export const escalateCustomerComplaint = (ref: string) =>
+  request<Complaint>(`/customer/complaints/${encodeURIComponent(ref)}/escalate`, { method: 'POST' });

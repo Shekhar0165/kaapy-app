@@ -217,7 +217,7 @@ function createStyles(s: Scale) {
     dividerLabel: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     footerLink: {
       marginTop: s(6),

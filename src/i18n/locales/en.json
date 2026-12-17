@@ -73,7 +73,26 @@
       "ifsc_lookup_failed": "We could not check the IFSC code right now. Please try again.",
       "bank_details_required": "Add your bank account first.",
       "insufficient_balance": "Your Kaapy balance is lower than this amount.",
-      "bank_details_unavailable": "Bank accounts cannot be saved right now. Please try again later."
+      "bank_details_unavailable": "Bank accounts cannot be saved right now. Please try again later.",
+      "aadhaar_already_used": "This Aadhaar is already linked to another Kaapy account. One person can have only one account.",
+      "kyc_required": "Complete your KYC (Aadhaar) first.",
+      "kyc_pending": "Your KYC is being reviewed. We will update you soon.",
+      "kyc_already_verified": "Your KYC is already verified.",
+      "kyc_in_progress": "Your documents are already being checked. Please wait.",
+      "kyc_too_many_attempts": "Too many tries today. Please try again tomorrow.",
+      "kyc_unavailable": "KYC isn't available right now. Please try again later.",
+      "kyc_check_failed": "We couldn't check your documents right now. Please try again in a few minutes.",
+      "kyc_upload_failed": "We couldn't save your photos. Please try again.",
+      "kyc_image_invalid": "Photos must be JPEG, PNG or WebP images.",
+      "kyc_image_too_large": "A photo is too large. Please take it again.",
+      "kyc_image_missing": "Please add all the photos.",
+      "complaint_not_allowed": "You can't send a complaint about this.",
+      "complaint_exists": "You already sent a complaint about this.",
+      "complaint_limit": "You can send 5 complaints a day. Try again tomorrow.",
+      "complaint_closed": "This complaint is closed.",
+      "complaint_read_only": "Only Kaapy can reply to this complaint.",
+      "reply_required": "Write a reply first.",
+      "complaint_escalated": "This complaint was already sent to Kaapy."
     }
   },
   "welcome": {
@@ -302,9 +321,13 @@
     "noMatch": "No customers match \"{{search}}\".",
     "emptyFilter": "No customers in this list.",
     "emptyTitle": "No customers yet",
-    "emptyText": "Show your shop's QR code (Profile → Settings → Show QR). When a customer scans it and you accept, their khata shows up here.",
+    "emptyText": "Customers join by scanning your shop's QR code in the Kaapy app. Accept their request, and their khata shows up here.",
     "khataRequests_one": "{{count}} customer wants a khata",
-    "khataRequests_other": "{{count}} customers want a khata"
+    "khataRequests_other": "{{count}} customers want a khata",
+    "addCustomer": "Add customer",
+    "addCustomerHint": "Shows your shop QR code for the customer to scan",
+    "showQr": "Show my QR code",
+    "openQr": "Opens your shop QR code"
   },
   "entry": {
     "youGave": "You gave",
@@ -326,26 +349,29 @@
     "willGetApp": "{{name}} will get a notification in the Kaapy app with the amount and the total due.",
     "creditLeft": "Kaapy credit left for this customer: {{available}} of {{limit}}",
     "interest": "Interest (2% this month)",
-    "interestShare": "your 1%: {{amount}}",
+    "interestShare": "you keep {{amount}}",
     "kaapyPaid": "Paid by Kaapy",
-    "kaapyPaidNote": "you cashed out; Kaapy pays you",
-    "creditOff": "{{name}} hasn't turned on Kaapy credit in their app yet, so you can't give udhaar. Payments are fine.",
-    "walletTopUpLow": "You can add money to {{name}}'s Kaapy wallet only from your own Kaapy balance, which is {{balance}} now. The most you can enter is {{max}}.",
+    "kaapyPaidNote": "Kaapy paid you this. The customer now owes Kaapy.",
+    "creditOff": "{{name}} hasn't turned on Kaapy credit in their app yet, so you can't give udhaar. You can still record payments.",
+    "walletTopUpLow": "{{name}} paid more than they owe. You can save the extra in their Kaapy wallet only up to your money with Kaapy ({{balance}}). Enter {{max}} or less.",
     "creditOffLine": "{{name}} hasn't turned on Kaapy credit yet: no udhaar until they do.",
     "paidOnline": "Paid online",
     "walletPaid": "Paid from Kaapy wallet",
     "toWallet": "{{amount}} added to your Kaapy wallet",
-    "movedToWallet": "Moved to Kaapy wallet",
-    "toWalletNote": "extra cash: the customer can spend it at any shop",
+    "movedToWallet": "Saved in customer's Kaapy wallet",
+    "toWalletNote": "Extra money from the customer, saved in their Kaapy wallet for any shop.",
     "overSpend": "{{name}} can't take {{entered}}. Enter {{max}} or less.",
     "canSpendOnly": "{{name}} can spend {{amount}} on udhaar.",
-    "fromWallet": "{{amount}} taken back from your Kaapy wallet"
+    "fromWallet": "{{amount}} taken back from your Kaapy wallet",
+    "effectGave": "This adds to what {{name}} owes you.",
+    "effectGot": "This lowers what {{name}} owes you.",
+    "cashForKaapyPaid": "Kaapy already paid you {{amount}} of {{name}}'s udhaar. If you take cash for it, Kaapy takes {{amount}} back from your Kaapy money."
   },
   "ledger": {
     "owesYou": "{{name}} owes you",
     "paidAdvance": "{{name}} paid in advance",
     "allSettled": "{{name}} is all settled",
-    "balanceAfter": "Bal {{amount}}",
+    "balanceAfter": "Due {{amount}}",
     "advanceAfter": "Advance {{amount}}",
     "entries": "Entries",
     "loadingCustomer": "Loading customer",
@@ -364,7 +390,22 @@
       "sending": "Sending...",
       "appSent": "Sent to Kaapy app"
     },
-    "receivedFromKaapy": "{{amount}} received from Kaapy. {{name}} pays Kaapy back."
+    "receivedFromKaapy": "Kaapy paid you {{amount}} of this. {{name}} pays Kaapy back.",
+    "creditOffBox": "{{name}} hasn't turned on Kaapy credit yet. You can't give udhaar, but you can record payments.",
+    "creditOffAdvance": "{{name}} hasn't turned on Kaapy credit yet. You can give udhaar only up to their advance of {{amount}}.",
+    "canTakeMore": "{{name}} can take {{amount}} more on udhaar.",
+    "cantTakeMore": "{{name}} can't take more udhaar right now. You can still record payments.",
+    "noUdhaarTitle": "{{name}} can't take udhaar yet",
+    "limitTitle": "{{name}} can't take more udhaar now",
+    "recordPayment": "Record a payment",
+    "remind": "Remind {{name}}",
+    "reminding": "Sending...",
+    "reminded": "Reminder sent",
+    "remindSent": "Reminder sent to {{name}}.",
+    "remindTooSoon": "You already reminded {{name}} today. You can remind again tomorrow.",
+    "remindUnreachable": "{{name}} can't get notifications right now. Ask them in person.",
+    "remindAlreadyOn": "{{name}} has turned on Kaapy credit. You can give udhaar now.",
+    "remindFailed": "Could not send the reminder. Please try again."
   },
   "balance": {
     "title": "Balance",
@@ -401,7 +442,23 @@
     "noDuesNow": "No dues right now",
     "owesA11y": "{{name}} owes {{amount}}",
     "recent": "Recent entries",
-    "recentA11y": "{{name}}, {{title}} {{amount}}, {{when}}"
+    "recentA11y": "{{name}}, {{title}} {{amount}}, {{when}}",
+    "customersOwe": "Customers owe you",
+    "withKaapy": "Your money with Kaapy",
+    "withKaapyNote": "Kaapy sends this to your bank account.",
+    "whatIsThis": "What is this?",
+    "oweInfo1": "Udhaar your customers still have to pay you, from all their khatas.",
+    "oweInfo2": "It goes down when you record a payment with You got.",
+    "withKaapyInfo1": "When you give udhaar to a customer who uses Kaapy credit, Kaapy pays you that money here right away.",
+    "withKaapyInfo2": "Money customers pay online also comes here.",
+    "withKaapyInfo3": "Withdraw it to your bank account. It arrives within 24 hours.",
+    "getPaidTitle": "To get this money in your bank:",
+    "stepKyc": "KYC",
+    "stepBank": "Bank account",
+    "stepWithdraw": "Withdraw",
+    "kycChecking": "Your KYC is being checked. This usually takes less than a day.",
+    "oweInfo3": "Udhaar Kaapy already paid you counts here until you withdraw it to your bank.",
+    "owesKaapyInfo": "Right now you owe Kaapy {{amount}}: you took cash for udhaar Kaapy had already paid you, so you were paid twice. Kaapy takes it from your next money."
   },
   "profile": {
     "loadFailed": "Could not load your shop details.",
@@ -418,7 +475,10 @@
     "settings": "Settings",
     "logout": "Log out",
     "logoutTitle": "Log out of Kaapy?",
-    "bankAccount": "Bank account"
+    "bankAccount": "Bank account",
+    "shopQr": "My shop QR code",
+    "shopQrValue": "Customers scan it to join your khata",
+    "withdraw": "Withdraw money"
   },
   "editShop": {
     "subtitle": "This name appears on every message your customers get.",
@@ -479,7 +539,8 @@
         "large": "Large",
         "xlarge": "Extra large"
       },
-      "sample": "Ramesh Kumar owes you ₹1,200."
+      "sample": "Ramesh Kumar owes you ₹1,200.",
+      "welcomeAgain": "Show the welcome again"
     },
     "permissions": {
       "title": "Permissions",
@@ -495,11 +556,23 @@
     }
   },
   "shopQr": {
-    "title": "Your shop QR code",
+    "title": "My shop QR",
     "subtitle": "Customers scan this with the Kaapy app to ask you for a khata.",
     "qrLabel": "QR code for {{shop}}",
     "howItWorks": "The customer opens Kaapy and taps Scan. Their request then shows on your Customers tab: accept it to start their khata. This code is the same every time.",
-    "loadFailed": "We could not load your QR code."
+    "loadFailed": "We could not load your QR code.",
+    "shareWhatsApp": "Send on WhatsApp",
+    "shareOther": "Share, save or print",
+    "shareMessage": "{{shop}} is on Kaapy. Scan this QR code in the Kaapy app to open your khata with us.",
+    "shareFailed": "Could not share the QR code. Please try again.",
+    "printTip": "Print it and keep it on your counter, so customers can scan it any time.",
+    "scanCaption": "Scan with the Kaapy app to open your khata",
+    "sameEveryTime": "This code never changes",
+    "verified": "KYC verified",
+    "joinTitle": "How customers join",
+    "step1": "The customer opens Kaapy and taps Scan.",
+    "step2": "Their request shows on your Customers tab.",
+    "step3": "Tap Accept, and their khata starts."
   },
   "khataRequests": {
     "title": "Khata requests",
@@ -589,7 +662,7 @@
   },
   "customerHome": {
     "title": "My khatas",
-    "totalDue": "You owe in total",
+    "totalDue": "You owe",
     "totalAdvance": "Paid in advance: {{amount}}",
     "loadFailed": "We could not load your khatas.",
     "youOwe": "You owe",
@@ -609,7 +682,9 @@
     "distanceA11y": "{{distance}} away",
     "shopsTitle": "Shops",
     "scan": "Scan",
-    "scanHint": "Scan a shop's QR code to ask for a khata"
+    "scanHint": "Scan a shop's QR code to ask for a khata",
+    "oweNothing": "You owe nothing right now",
+    "clearSearch": "Clear search"
   },
   "customerShop": {
     "away": "{{distance}} away",
@@ -644,14 +719,15 @@
     "paidOnline": "You paid online",
     "walletPaid": "Paid from your Kaapy wallet",
     "toWallet": "Added to your Kaapy wallet",
-    "toWalletNote": "extra cash: spend it at any shop"
+    "toWalletNote": "extra cash: spend it at any shop",
+    "emptyNext": "When the shop adds udhaar or a payment, it shows up here."
   },
   "customerKhatas": {
     "title": "My khatas",
     "emptyTitle": "No khatas yet",
     "emptyText": "Ask a shop to start your khata: scan its QR code, or open the shop in Shops and tap Request khata.",
     "scan": "Scan shop QR",
-    "pay": "Pay online"
+    "pay": "Pay"
   },
   "customerScan": {
     "title": "Scan shop QR",
@@ -686,7 +762,10 @@
     "wallet": "Kaapy wallet {{amount}}",
     "creditPart": "Credit {{available}} of {{limit}}",
     "a11yWallet": "You can spend {{available}}: Kaapy credit {{credit}} of {{limit}}, and Kaapy wallet {{wallet}}",
-    "pay": "Pay Kaapy"
+    "pay": "Pay",
+    "onNote": "You can now buy on udhaar up to {{limit}} at any Kaapy shop. Pay back on time to keep using it.",
+    "canBuy": "You can still buy {{amount}} on udhaar",
+    "limitShort": "Limit {{limit}}"
   },
   "customerUpdates": {
     "title": "Updates",
@@ -701,7 +780,7 @@
     "filterUnread": "Unread",
     "emptyTitle": "No updates yet",
     "noUnread": "No unread updates. You're all caught up.",
-    "dueAfter": "Total due now {{amount}}",
+    "dueAfter": "You owe {{amount}} now",
     "advanceAfter": "Advance now {{amount}}",
     "settledAfter": "All settled now"
   },
@@ -732,12 +811,14 @@
     "removeLocationTitle": "Remove your location?",
     "removeLocationBody": "Your saved location will be deleted from your account. You can share it again any time.",
     "locationRemoved": "Location removed",
-    "payments": "Payments"
+    "payments": "Payments",
+    "changeLocation": "Change location",
+    "addLocation": "Add location"
   },
   "history": {
     "title": "History",
     "empty": "Nothing here yet.",
-    "cashOut": "Cash out",
+    "cashOut": "Kaapy paid",
     "filter": {
       "all": "All",
       "gave": "You gave",
@@ -745,13 +826,13 @@
       "took": "You took",
       "paid": "You paid",
       "interest": "Interest",
-      "payouts": "Payouts"
+      "payouts": "Withdrawals"
     },
     "emptyFor": {
       "gave": "No “You gave” entries yet.",
       "got": "No money received yet.",
       "interest": "No interest yet.",
-      "payouts": "No withdrawals or cash-outs yet.",
+      "payouts": "No withdrawals or Kaapy payments yet.",
       "took": "You have not taken anything yet.",
       "paid": "No payments yet."
     },
@@ -759,7 +840,8 @@
     "loadMoreFailed": "Could not load more. Tap to try again.",
     "loadingMore": "Loading more",
     "withdrawalTo": "Withdrawal to {{bank}} •••• {{last4}}",
-    "youGet": "You get {{amount}}"
+    "youGet": "You get {{amount}}",
+    "allTime": "All time"
   },
   "success": {
     "entrySaved": "Entry saved",
@@ -769,11 +851,13 @@
     "cashOutDone": "Cash out requested",
     "paymentDone": "Payment done",
     "bankSaved": "Bank account saved",
-    "withdrawDone": "Withdrawal requested"
+    "withdrawDone": "Withdrawal requested",
+    "kycVerified": "KYC verified",
+    "kycSent": "Sent for review"
   },
   "pay": {
     "title": "Pay",
-    "totalDue": "Total due",
+    "totalDue": "You owe",
     "nothingDue": "You owe nothing right now. Anything you pay goes to your Kaapy wallet.",
     "wallet": "Kaapy wallet {{amount}}",
     "dueTitle": "What you owe",
@@ -845,14 +929,14 @@
   },
   "withdraw": {
     "title": "Withdraw",
-    "balanceNote": "Kaapy adds udhaar you give Kaapy-credit customers here right away, plus online payments.",
+    "balanceNote": "When a Kaapy credit customer takes udhaar, Kaapy pays you here at once. Online payments come here too.",
     "withdraw": "Withdraw",
     "pending": "On the way: {{amount}}",
-    "fees": "{{amount}} of Kaapy's 1% interest share you hold is deducted.",
+    "fees": "Kaapy keeps {{amount}}: its share of the interest your customers paid you.",
     "amount": "Amount to withdraw",
     "amountA11y": "Amount to withdraw in rupees",
     "rowAmount": "Amount",
-    "rowFees": "Kaapy's 1% share",
+    "rowFees": "Kaapy's share of interest",
     "youGet": "You get",
     "to": "To {{bank}} •••• {{last4}}",
     "change": "Change",
@@ -861,7 +945,7 @@
     "addBank": "Add bank account",
     "cta": "Withdraw {{amount}}",
     "sending": "Sending request...",
-    "nothing": "Nothing to withdraw yet. When you give udhaar to a Kaapy-credit customer, the money shows here.",
+    "nothing": "No money here yet. It comes when a Kaapy credit customer takes udhaar or pays online.",
     "tooSmall": "Enter at least {{amount}}.",
     "tooMuch": "You can withdraw up to {{amount}}.",
     "failed": "We could not request the withdrawal. Please try again.",
@@ -883,7 +967,7 @@
     "failedReason": "{{reason}}. The money is back in your Kaapy balance.",
     "feesKept": "{{amount}} kept for Kaapy",
     "canWithdraw": "You can withdraw",
-    "owesKaapy": "You owe Kaapy {{amount}} for cash you collected. It comes off your next money."
+    "owesKaapy": "You owe Kaapy {{amount}}. A customer paid you in cash for udhaar Kaapy had already paid you. Kaapy takes it from your next money."
   },
   "score": {
     "title": "Kaapy score",
@@ -903,7 +987,7 @@
     "thisMonth": "This month: pay {{amount}} by {{date}}",
     "paidOf": "{{paid}} of {{due}} paid",
     "paidInFull": "This month's statement is paid in full. Well done!",
-    "pay": "Pay now",
+    "pay": "Pay",
     "howTitle": "How your score works",
     "rules": {
       "start": "Everyone starts at 75. The best score is 100.",
@@ -985,6 +1069,272 @@
         "shop_cash_out": "A shop cashed out your khata",
         "admin": "Changed by Kaapy"
       }
+    },
+    "row": "Kaapy score {{score}} · {{band}}"
+  },
+  "kyc": {
+    "title": "KYC (Aadhaar)",
+    "intro": "Verify yourself with your Aadhaar card. One person can have only one Kaapy account.",
+    "whyShop": "Needed to add your bank account and withdraw money.",
+    "whyCustomer": "Needed to turn on Kaapy credit.",
+    "privacy": "Your photos are stored privately and seen only by the Kaapy team. We never keep your full Aadhaar number.",
+    "front": "Aadhaar front",
+    "frontHint": "The side with your photo and number",
+    "back": "Aadhaar back",
+    "backHint": "The side with your address",
+    "selfie": "Selfie",
+    "selfieHint": "A clear photo of your face, taken now",
+    "add": "Add photo",
+    "change": "Change",
+    "takePhoto": "Take photo",
+    "chooseGallery": "Choose from gallery",
+    "tips": "Use your original card in good light, with all four corners showing and nothing covering the number.",
+    "submit": "Send for verification",
+    "checking": "Checking your documents. This can take up to a minute…",
+    "missing": "Please add all the photos.",
+    "submitFailed": "Your documents couldn't be sent. Please try again.",
+    "loadFailed": "Couldn't load your KYC. Please try again.",
+    "unavailable": "KYC isn't available right now. Please try again later.",
+    "verifiedTitle": "KYC verified",
+    "verifiedNote": "Aadhaar ending {{last4}}",
+    "pendingTitle": "Under review",
+    "pendingNote": "The Kaapy team is checking your documents. This usually takes less than a day.",
+    "refresh": "Check status",
+    "rejectedTitle": "KYC not accepted",
+    "tryAgainNote": "Please send new photos.",
+    "cameraFailed": "Couldn't open the camera. Allow camera access in Settings and try again.",
+    "status": {
+      "none": "Not done",
+      "pending_review": "Under review",
+      "verified": "Verified",
+      "rejected": "Not accepted"
+    },
+    "reject": {
+      "not_aadhaar": "These photos don't look like the front and back of an Aadhaar card.",
+      "unreadable": "We couldn't read your Aadhaar number. Take clearer photos in good light.",
+      "masked_number": "This is a masked Aadhaar. Please use your full Aadhaar card where the whole number shows.",
+      "invalid_number": "The Aadhaar number couldn't be read correctly. Take clearer photos in good light.",
+      "numbers_differ": "The numbers on the front and back don't match. Photograph both sides of the same card.",
+      "rejected_by_staff": "The Kaapy team couldn't accept your documents."
+    },
+    "bannerNone": "Complete your KYC",
+    "bannerPending": "Your KYC is under review",
+    "bannerRejected": "Your KYC needs new photos",
+    "bannerHint": "Verify with Aadhaar to keep using Kaapy fully",
+    "requiredTitle": "KYC needed",
+    "requiredShop": "Complete your KYC (Aadhaar) before adding a bank account or withdrawing.",
+    "requiredCustomer": "Complete your KYC (Aadhaar) before turning on Kaapy credit.",
+    "goToKyc": "Complete KYC",
+    "verifiedNextShop": "You can now add your bank account and withdraw your money.",
+    "verifiedNextCustomer": "You can now turn on Kaapy credit and buy on udhaar."
+  },
+  "setup": {
+    "title": "Get started",
+    "progress": "{{done}} of {{total}} done",
+    "hide": "Hide",
+    "hideTitle": "Hide this list?",
+    "hideText": "You can still do each step later from the Customers and Profile tabs.",
+    "done": "Done",
+    "qr": {
+      "title": "Show your QR code to a customer",
+      "hint": "They scan it in the Kaapy app to ask you for a khata.",
+      "action": "Show QR code"
+    },
+    "accept": {
+      "title": "Accept your first customer",
+      "hint": "After a customer scans, their request shows up on the Customers tab.",
+      "hintWaiting": "Customers waiting: {{number}}. Accept to start their khata.",
+      "actionRequests": "See requests"
+    },
+    "entry": {
+      "title": "Add your first entry",
+      "hint": "Open a customer's khata, then tap You gave or You got.",
+      "action": "Open a khata"
+    },
+    "kyc": {
+      "title": "Complete your KYC",
+      "hint": "Photos of your Aadhaar card and a selfie. Needed before Kaapy can send you money.",
+      "pending": "Sent. Kaapy is checking it.",
+      "rejected": "Not accepted. Please send it again.",
+      "action": "Start KYC",
+      "actionRetry": "Send again"
+    },
+    "bank": {
+      "title": "Add your bank account",
+      "hint": "Kaapy sends your money to this account.",
+      "action": "Add bank account"
+    },
+    "stepOf": "Step {{step}} of {{total}}: {{title}}",
+    "seeAll": "See all steps",
+    "hideSteps": "Hide steps",
+    "dismiss": "Don't show this list again"
+  },
+  "welcomeShop": {
+    "skip": "Skip",
+    "next": "Next",
+    "start": "Start",
+    "khata": {
+      "title": "Your khata on the phone",
+      "text": "Write udhaar and payments here instead of in a notebook. Your customer sees every entry in their app."
+    },
+    "qr": {
+      "title": "Customers join with your QR code",
+      "text": "They scan your QR code and you accept. Their khata opens."
+    },
+    "paid": {
+      "title": "Kaapy pays you for udhaar",
+      "text": "When a customer has Kaapy credit on, Kaapy pays you right away. You withdraw it to your bank."
     }
+  },
+  "tips": {
+    "gotIt": "Got it",
+    "khataGave": "Tap ",
+    "khataGaveEnd": " when the customer takes goods on udhaar. ",
+    "khataGot": "Tap ",
+    "khataGotEnd": " when they pay you. ",
+    "khataColours": "Each entry shows in the same colour as its button."
+  },
+  "txn": {
+    "title": "Transaction details",
+    "id": "Transaction ID",
+    "copy": "Copy",
+    "copyA11y": "Copy transaction ID {{ref}}",
+    "copied": "Transaction ID copied",
+    "loadFailed": "We could not load this transaction.",
+    "notFound": "This transaction was not found.",
+    "details": "Details",
+    "shop": "Shop",
+    "customer": "Customer",
+    "month": "Month",
+    "note": "Note",
+    "balanceAfter": "Balance after this",
+    "settled": "All settled",
+    "notification": "Message to customer",
+    "notNotified": "Not sent",
+    "moneyMoved": "How the money moved",
+    "forShop": {
+      "kaapyPaid": "Kaapy paid you {{amount}}",
+      "walletPaid": "{{amount}} from {{name}}'s Kaapy wallet",
+      "takenBack": "{{amount}} taken back from your Kaapy money",
+      "toWallet": "{{amount}} put in {{name}}'s Kaapy wallet",
+      "interestKeep": "You keep {{amount}}",
+      "interestKaapy": "Kaapy's share: {{amount}}"
+    },
+    "forCustomer": {
+      "kaapyPaid": "Kaapy paid the shop {{amount}} for you (you owe Kaapy)",
+      "walletPaid": "{{amount}} from your Kaapy wallet",
+      "toWallet": "{{amount}} added to your Kaapy wallet",
+      "toKaapy": "{{amount}} to Kaapy",
+      "toShop": "{{amount}} to {{shop}}",
+      "toYourWallet": "{{amount}} to your Kaapy wallet"
+    },
+    "related": "Linked",
+    "relatedRow": "{{title}} · {{amount}}",
+    "openKhata": "Open khata"
+  },
+  "complaint": {
+    "reportProblem": "Report a problem",
+    "reportTitle": "Report a problem",
+    "detailsTitle": "Complaint",
+    "section": "Complaints",
+    "listTitle": "Complaints",
+    "myComplaints": "My complaints",
+    "sentToShop": "Sent to {{shop}}",
+    "sentToTheShop": "Sent to the shop",
+    "sentToKaapy": "Sent to Kaapy",
+    "fromCustomer": "From {{name}}",
+    "fromACustomer": "From a customer",
+    "rowLine": "{{who}} · {{status}}",
+    "rowMeta": "{{reason}} · {{date}}",
+    "needsReply": "Needs your reply",
+    "status": {
+      "open": "Open",
+      "in_review": "Being checked",
+      "resolved": "Solved",
+      "rejected": "Rejected"
+    },
+    "reason": {
+      "wrong_amount": "Wrong amount",
+      "not_mine": "This is not mine",
+      "payment_missing": "My payment is missing",
+      "withdrawal_missing": "Money did not reach the bank",
+      "other": "Something else"
+    },
+    "whoTitle": "Who should check it?",
+    "tellShop": "Tell {{shop}}",
+    "tellShopHint": "The shop can fix wrong entries",
+    "tellKaapy": "Tell Kaapy",
+    "tellKaapyHint": "Kaapy's team checks it",
+    "goesToKaapy": "Kaapy's team checks it and replies here.",
+    "reasonTitle": "What is wrong?",
+    "messageLabel": "Tell us more (optional)",
+    "messagePlaceholder": "Write what happened",
+    "counter": "{{count}}/{{max}}",
+    "send": "Send",
+    "sending": "Sending...",
+    "sent": "Complaint sent",
+    "chooseWho": "Choose who should check it.",
+    "chooseReason": "Choose what is wrong.",
+    "cantReport": "You can't send a complaint about this now.",
+    "existsTitle": "You already sent a complaint about this",
+    "existsBody": "It is still open. You can see it and add more there.",
+    "seeIt": "See it",
+    "loadFailed": "We could not load this complaint.",
+    "listFailed": "We could not load your complaints.",
+    "notFound": "This complaint was not found.",
+    "id": "Complaint ID",
+    "copyA11y": "Copy complaint ID {{ref}}",
+    "copied": "Complaint ID copied",
+    "about": "About",
+    "openRecordHint": "Opens the transaction",
+    "from": "From",
+    "sentTo": "Sent to",
+    "problem": "Problem",
+    "message": "Message",
+    "conversation": "Replies",
+    "noReplies": "No reply yet",
+    "you": "You",
+    "kaapy": "Kaapy",
+    "yourShop": "Your shop",
+    "closedResolved": "Marked solved on {{time}}",
+    "closedRejected": "Rejected on {{time}}",
+    "escalatedTo": "Sent on to Kaapy: {{ref}}",
+    "escalatedFrom": "Sent on from {{ref}}",
+    "customerSentOn": "The customer sent this on to Kaapy",
+    "addReply": "Add a reply",
+    "yourReply": "Your reply",
+    "replyPlaceholder": "Write a reply",
+    "sendReply": "Send reply",
+    "reply": "Reply",
+    "replySent": "Reply sent",
+    "needsText": "Write something first.",
+    "writeReplyFirst": "Write a reply first. The customer will read it.",
+    "markSolved": "Mark solved",
+    "reject": "Reject",
+    "rejectTitle": "Reject this complaint?",
+    "rejectBody": "The customer will see your reply. They can still send it to Kaapy.",
+    "solvedToast": "Marked solved",
+    "rejectedToast": "Complaint rejected",
+    "sendToKaapy": "Send to Kaapy",
+    "sendToKaapyTitle": "Send this to Kaapy?",
+    "sendToKaapyBody": "Kaapy's team will look at this. The shop's replies go with it.",
+    "sentToKaapyToast": "Sent to Kaapy",
+    "kaapyWillReply": "Kaapy will reply here",
+    "closed": "This complaint is closed",
+    "filterAll": "All",
+    "filterOpen": "Open",
+    "filterClosed": "Closed",
+    "empty": "No complaints yet",
+    "emptyOpen": "No open complaints",
+    "emptyClosed": "No closed complaints",
+    "emptyHint": "Something wrong with a transaction? Open it and tap Report a problem.",
+    "fromCustomers": "From customers",
+    "sentToKaapyTab": "Sent to Kaapy",
+    "emptyReceived": "No complaints from customers",
+    "emptyMine": "You have not sent any complaints",
+    "homeBanner_one": "{{count}} customer complaint needs your reply",
+    "homeBanner_other": "{{count}} customer complaints need your reply",
+    "waiting_one": "{{count}} waiting for your reply",
+    "waiting_other": "{{count}} waiting for your reply"
   }
 }

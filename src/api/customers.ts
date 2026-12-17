@@ -94,3 +94,8 @@ export async function fetchCustomers(params: CustomerListParams): Promise<Custom
 export async function fetchCustomer(id: string): Promise<ApiCustomer> {
   return remember(await apiRequest<ApiCustomer>(`/customers/${encodeURIComponent(id)}`));
 }
+
+/** Asks the customer, by push, to turn on Kaapy credit (the server allows one a day per khata). */
+export function remindCustomerCredit(id: string): Promise<{ sent: true }> {
+  return apiRequest(`/customers/${encodeURIComponent(id)}/credit-reminder`, { method: 'POST' });
+}

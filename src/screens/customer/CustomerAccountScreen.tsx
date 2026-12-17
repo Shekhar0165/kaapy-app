@@ -2,20 +2,23 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { usePopup } from '../../components/Popup';
 import { Avatar } from '../../components/Avatar';
 import { FormInput } from '../../components/FormInput';
 import { FormMessage } from '../../components/FormMessage';
-import { BarChartIcon, ChevronRightIcon, GlobeIcon, WalletIcon } from '../../components/icons';
+import { BarChartIcon, ChevronRightIcon, GlobeIcon, MessageIcon, UserIcon, WalletIcon } from '../../components/icons';
+import { useKycStatus } from '../../components/KycBanner';
 import { LanguageGrid } from '../../components/LanguageGrid';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { SecondaryButton } from '../../components/SecondaryButton';
 import { useToast } from '../../components/Toast';
 import {
+  fetchCustomerKyc,
   fetchScore,
   getCustomerProfile,
   removeCustomerLocation,
@@ -42,9 +45,11 @@ export function CustomerAccountScreen({ navigation }: Props) {
   const { s } = useScale();
   const styles = createStyles(s);
   const { t } = useTranslation();
+  const kyc = useKycStatus(fetchCustomerKyc, navigation);
   const { language } = useLanguage();
   const { dataVersion, markDataChanged, signOut } = useCustomerSession();
   const { showToast } = useToast();
+  const { showPopup } = usePopup();
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
   const [score, setScore] = useState<KaapyScore | null>(null);
   const [name, setName] = useState('');
@@ -81,48 +86,55 @@ export function CustomerAccountScreen({ navigation }: Props) {
     }
   }
 
+  async function removePhone() {
+    try {
+      setProfile(await removeCustomerPhone());
+      markDataChanged();
+      showToast(t('customerAccount.phoneRemoved'));
+    } catch {
+      showToast(t('customerAccount.saveFailed'));
+    }
+  }
+
+  async function removeLocation() {
+    try {
+      setProfile(await removeCustomerLocation());
+      showToast(t('customerAccount.locationRemoved'));
+    } catch {
+      showToast(t('customerAccount.saveFailed'));
+    }
+  }
+
   function confirmRemovePhone() {
-    Alert.alert(t('customerAccount.removePhoneTitle'), t('customerAccount.removePhoneBody'), [
-      { style: 'cancel', text: t('common.cancel') },
-      {
-        onPress: async () => {
-          try {
-            setProfile(await removeCustomerPhone());
-            markDataChanged();
-            showToast(t('customerAccount.phoneRemoved'));
-          } catch {
-            showToast(t('customerAccount.saveFailed'));
-          }
-        },
-        style: 'destructive',
-        text: t('customerAccount.removePhone'),
-      },
-    ]);
+    showPopup({
+      icon: 'phone',
+      message: t('customerAccount.removePhoneBody'),
+      primary: { label: t('customerAccount.removePhone'), onPress: removePhone },
+      secondary: { label: t('common.cancel') },
+      title: t('customerAccount.removePhoneTitle'),
+      tone: 'danger',
+    });
   }
 
   function confirmRemoveLocation() {
-    Alert.alert(t('customerAccount.removeLocationTitle'), t('customerAccount.removeLocationBody'), [
-      { style: 'cancel', text: t('common.cancel') },
-      {
-        onPress: async () => {
-          try {
-            setProfile(await removeCustomerLocation());
-            showToast(t('customerAccount.locationRemoved'));
-          } catch {
-            showToast(t('customerAccount.saveFailed'));
-          }
-        },
-        style: 'destructive',
-        text: t('customerAccount.removeLocation'),
-      },
-    ]);
+    showPopup({
+      icon: 'location',
+      message: t('customerAccount.removeLocationBody'),
+      primary: { label: t('customerAccount.removeLocation'), onPress: removeLocation },
+      secondary: { label: t('common.cancel') },
+      title: t('customerAccount.removeLocationTitle'),
+      tone: 'danger',
+    });
   }
 
   function confirmLogout() {
-    Alert.alert(t('profile.logoutTitle'), undefined, [
-      { style: 'cancel', text: t('common.cancel') },
-      { onPress: signOut, style: 'destructive', text: t('profile.logout') },
-    ]);
+    showPopup({
+      icon: 'logout',
+      primary: { label: t('profile.logout'), onPress: signOut },
+      secondary: { label: t('common.cancel') },
+      title: t('profile.logoutTitle'),
+      tone: 'danger',
+    });
   }
 
   const nameChanged = profile !== null && name.trim() !== (profile.name ?? '');
@@ -150,21 +162,27 @@ export function CustomerAccountScreen({ navigation }: Props) {
               </Text>
             </View>
             {profile ? (
-              <Text
+              <Pressable
                 accessibilityRole="button"
+                hitSlop={4}
                 onPress={() => navigation.navigate('CustomerPhone', profile.phone ? { change: true } : undefined)}
-                style={styles.action}
-                suppressHighlighting
+                style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
               >
-                {profile.phone ? t('customerAccount.changePhone') : t('customerAccount.addPhone')}
-              </Text>
+                <Text style={styles.action}>
+                  {profile.phone ? t('customerAccount.changePhone') : t('customerAccount.addPhone')}
+                </Text>
+              </Pressable>
             ) : null}
           </View>
           <Text style={styles.hint}>{t('customerAccount.phoneHint')}</Text>
           {profile?.phone ? (
-            <Text accessibilityRole="button" onPress={confirmRemovePhone} style={styles.removeLink} suppressHighlighting>
-              {t('customerAccount.removePhone')}
-            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={confirmRemovePhone}
+              style={({ pressed }) => [styles.removeButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.removeLink}>{t('customerAccount.removePhone')}</Text>
+            </Pressable>
           ) : null}
         </View>
 
@@ -181,26 +199,43 @@ export function CustomerAccountScreen({ navigation }: Props) {
               </Text>
             </View>
             {profile ? (
-              <Text
+              <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={
                   profile.location ? t('customerAccount.updateLocationA11y') : t('customerAccount.addLocationA11y')
                 }
+                hitSlop={4}
                 onPress={() => navigation.navigate('CustomerLocation')}
-                style={styles.action}
-                suppressHighlighting
+                style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
               >
-                {profile.location ? t('customerAccount.changePhone') : t('customerAccount.addPhone')}
-              </Text>
+                <Text style={styles.action}>
+                  {profile.location ? t('customerAccount.changeLocation') : t('customerAccount.addLocation')}
+                </Text>
+              </Pressable>
             ) : null}
           </View>
           <Text style={styles.hint}>{t('customerAccount.locationHint')}</Text>
           {profile?.location ? (
-            <Text accessibilityRole="button" onPress={confirmRemoveLocation} style={styles.removeLink} suppressHighlighting>
-              {t('customerAccount.removeLocation')}
-            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={confirmRemoveLocation}
+              style={({ pressed }) => [styles.removeButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.removeLink}>{t('customerAccount.removeLocation')}</Text>
+            </Pressable>
           ) : null}
         </View>
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => navigation.navigate('CustomerKyc')}
+          style={({ pressed }) => [styles.tg, styles.tgRow, pressed && styles.pressed]}
+        >
+          <UserIcon color={palette.accent} size={s(20)} />
+          <Text style={[styles.tgLabel, styles.tgText]}>{t('kyc.title')}</Text>
+          {kyc ? <Text style={styles.rowValue}>{t(`kyc.status.${kyc.status}`)}</Text> : null}
+          <ChevronRightIcon color={palette.muted} size={s(18)} />
+        </Pressable>
 
         <Pressable
           accessibilityRole="button"
@@ -220,6 +255,16 @@ export function CustomerAccountScreen({ navigation }: Props) {
         >
           <WalletIcon color={palette.accent} size={s(20)} />
           <Text style={[styles.tgLabel, styles.tgText]}>{t('customerAccount.payments')}</Text>
+          <ChevronRightIcon color={palette.muted} size={s(18)} />
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => navigation.navigate('CustomerComplaints')}
+          style={({ pressed }) => [styles.tg, styles.tgRow, pressed && styles.pressed]}
+        >
+          <MessageIcon color={palette.accent} size={s(20)} />
+          <Text style={[styles.tgLabel, styles.tgText]}>{t('complaint.myComplaints')}</Text>
           <ChevronRightIcon color={palette.muted} size={s(18)} />
         </Pressable>
 
@@ -313,7 +358,7 @@ function createStyles(s: Scale) {
     label: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
       marginTop: s(6),
     },
     email: {
@@ -352,24 +397,36 @@ function createStyles(s: Scale) {
       ...fonts.regular,
       fontSize: s.font(14),
     },
+    // Text actions, each at least 44 tall to tap.
+    actionButton: {
+      flexShrink: 1,
+      justifyContent: 'center',
+      maxWidth: '45%',
+      minHeight: s(44),
+      paddingHorizontal: s(4),
+    },
     action: {
       color: palette.accent,
       ...fonts.bold,
       fontSize: s.font(14),
-      paddingHorizontal: s(4),
-      paddingVertical: s(8),
+      lineHeight: s.line(20),
+      textAlign: 'right',
+    },
+    removeButton: {
+      alignSelf: 'flex-start',
+      justifyContent: 'center',
+      minHeight: s(44),
     },
     removeLink: {
-      alignSelf: 'flex-start',
       color: palette.danger,
       ...fonts.semiBold,
-      fontSize: s.font(13),
-      paddingTop: s(4),
+      fontSize: s.font(14),
+      lineHeight: s.line(20),
     },
     hint: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
       lineHeight: s.line(17),
     },
     section: {

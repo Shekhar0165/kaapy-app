@@ -9,9 +9,9 @@ export const palette = {
   background: '#FAF8F2',
   surface: '#FFFFFF',
   text: '#1B2A22',
-  muted: '#69756D',
+  muted: '#5C6861',
   border: '#E6E3D2',
-  placeholder: '#8C958F',
+  placeholder: '#727D76',
   // Brand: buttons, tabs, links, focus, selections
   accent: '#0B6B4D',
   accentSoft: '#DFF0E8',
@@ -25,9 +25,9 @@ export const palette = {
   due: '#D35F00',
   dueSoft: '#FDECD9',
   dueDeep: '#94430A',
-  // Errors and destructive actions
-  danger: '#C2410C',
-  dangerSoft: '#FBE9DF',
+  // Errors and destructive actions: a true red, so they never look like an amount owed.
+  danger: '#B42318',
+  dangerSoft: '#FDE8E6',
   // Highlight
   gold: '#E0A030',
   goldSoft: '#FBF0D9',

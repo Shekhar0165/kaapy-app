@@ -9,6 +9,7 @@ import { friendlyErrorMessage, parseApiError } from '../../api/errors';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { SecondaryButton } from '../../components/SecondaryButton';
+import { Bone, Skeleton } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
 import { requestKhataByQr } from '../../customer/api';
 import { useCustomerSession } from '../../customer/CustomerSession';
@@ -95,7 +96,13 @@ export function CustomerScanScreen({ navigation }: Props) {
         <View style={styles.content}>
           <ScreenHeader onBack={navigation.goBack} title={t('customerScan.title')} />
           {permission === null ? (
-            <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} style={styles.loading} />
+            <Skeleton label={t('common.loading')} style={styles.skeleton}>
+              {/* The rounded camera area, then the hint under it. */}
+              <Bone round={24} style={styles.skeletonCamera} />
+              <View style={styles.skeletonHint}>
+                <Bone height={13} width="70%" />
+              </View>
+            </Skeleton>
           ) : (
             <View style={styles.permission}>
               <Text style={styles.body}>{t('customerScan.cameraNeeded')}</Text>
@@ -175,8 +182,17 @@ function createStyles(s: Scale) {
       gap: s(14),
       marginTop: s(4),
     },
-    loading: {
-      marginTop: s(32),
+    skeleton: {
+      flex: 1,
+    },
+    skeletonCamera: {
+      flex: 1,
+      height: 'auto',
+    },
+    skeletonHint: {
+      alignItems: 'center',
+      paddingBottom: s(26),
+      paddingTop: s(16),
     },
     // The board's dark rounded camera area with a gold frame.
     camera: {

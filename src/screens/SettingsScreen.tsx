@@ -14,10 +14,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { updateShopSettings, type ShopSettings } from '../api/shop';
-import { CheckIcon, ChevronRightIcon, QrCodeIcon } from '../components/icons';
+import { CheckIcon, ChevronRightIcon } from '../components/icons';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SecondaryButton } from '../components/SecondaryButton';
 import { SectionLabel } from '../components/SectionLabel';
+import { ShopWelcome } from '../components/ShopWelcome';
 import { useToast } from '../components/Toast';
 import appInfo from '../config/appInfo.json';
 import { ABOUT_LINKS } from '../config/links';
@@ -59,6 +60,7 @@ export function SettingsScreen({ navigation }: Props) {
   const { showToast } = useToast();
   const textSize = useTextSize();
   const settings = { ...DEFAULT_SETTINGS, ...(shop?.settings ?? {}) };
+  const [showWelcome, setShowWelcome] = useState(false);
 
   // --- Message settings (saved on the server, read there when an entry is saved)
   async function changeSetting(update: Partial<ShopSettings>) {
@@ -104,26 +106,7 @@ export function SettingsScreen({ navigation }: Props) {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {/*
-          The design's bar: back + title, with the Show QR pill on the right. The pill comes
-          first in the tree (row-reverse) so it is still read before the title, as before.
-        */}
-        <View style={styles.topBar}>
-          {/* Customers scan this to ask for a khata. */}
-          <Pressable
-            accessibilityHint={t('settings.showQrHint')}
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={() => navigation.navigate('ShopQr')}
-            style={({ pressed }) => [styles.qrButton, pressed && styles.qrButtonPressed]}
-          >
-            <QrCodeIcon color={palette.onGold} size={s(16)} />
-            <Text style={styles.qrButtonText}>{t('settings.showQr')}</Text>
-          </Pressable>
-          <View style={styles.flex}>
-            <ScreenHeader onBack={navigation.goBack} title={t('settings.title')} />
-          </View>
-        </View>
+        <ScreenHeader onBack={navigation.goBack} title={t('settings.title')} />
 
         {/* 1. Messages to customers */}
         <SectionLabel style={styles.sectionLabel}>{t('settings.messages.title')}</SectionLabel>
@@ -169,6 +152,7 @@ export function SettingsScreen({ navigation }: Props) {
             s={s}
             value={language.nativeName}
           />
+          <LinkRow label={t('settings.app.welcomeAgain')} onPress={() => setShowWelcome(true)} s={s} />
           <View style={styles.block}>
             <Text style={styles.rowTitle}>{t('settings.app.textSize')}</Text>
             <View accessibilityRole="radiogroup" style={styles.segments}>
@@ -183,11 +167,7 @@ export function SettingsScreen({ navigation }: Props) {
                     onPress={() => setTextSize(value as TextSize)}
                     style={[styles.segment, isActive && styles.segmentActive]}
                   >
-                    <Text
-                      adjustsFontSizeToFit
-                      numberOfLines={1}
-                      style={[styles.segmentLabel, isActive && styles.segmentLabelActive]}
-                    >
+                    <Text style={[styles.segmentLabel, isActive && styles.segmentLabelActive]}>
                       {t(`settings.app.size.${value}`)}
                     </Text>
                   </Pressable>
@@ -245,6 +225,7 @@ export function SettingsScreen({ navigation }: Props) {
           ) : null}
         </View>
       </ScrollView>
+      <ShopWelcome onDone={() => setShowWelcome(false)} visible={showWelcome} />
     </SafeAreaView>
   );
 }
@@ -342,22 +323,8 @@ function createStyles(s: Scale) {
   return StyleSheet.create({
     safeArea: { backgroundColor: palette.background, flex: 1 },
     content: { paddingBottom: s(40), paddingHorizontal: s(20), paddingTop: s(4) },
-    topBar: { alignItems: 'center', flexDirection: 'row-reverse', gap: s(10) },
-    qrButton: {
-      alignItems: 'center',
-      backgroundColor: palette.gold,
-      borderRadius: radius.pill,
-      flexDirection: 'row',
-      gap: s(6),
-      // The bar has 8 above and 12 below its row: lift the pill to the row's middle.
-      marginBottom: s(4),
-      paddingHorizontal: s(14),
-      paddingVertical: s(8),
-    },
-    qrButtonPressed: { opacity: 0.8 },
-    qrButtonText: { color: palette.onGold, ...fonts.semiBold, fontSize: s.font(13) },
     // Design board .dh: small bold muted heading above each group.
-    sectionLabel: { fontSize: s.font(12), paddingBottom: s(2), paddingTop: s(18) },
+    sectionLabel: { fontSize: s.font(13), paddingBottom: s(2), paddingTop: s(18) },
     flex: { flex: 1 },
     pressed: { opacity: 0.7 },
     block: { ...tg, gap: s(10) },
@@ -407,13 +374,14 @@ function createStyles(s: Scale) {
       justifyContent: 'center',
       minHeight: s(46),
       paddingHorizontal: s(6),
+      paddingVertical: s(6),
     },
     segmentActive: { backgroundColor: palette.accentSoft, borderColor: palette.accent, borderWidth: 2 },
-    segmentLabel: { color: palette.muted, ...fonts.semiBold, fontSize: s.font(14) },
+    segmentLabel: { color: palette.muted, ...fonts.semiBold, fontSize: s.font(14), textAlign: 'center' },
     segmentLabelActive: { color: palette.accent },
     sample: { color: palette.text, ...fonts.regular, fontSize: s.font(16), lineHeight: s.line(24) },
     permissionHeader: { alignItems: 'center', flexDirection: 'row', gap: s(8) },
-    status: { ...fonts.bold, fontSize: s.font(12) },
+    status: { ...fonts.bold, fontSize: s.font(13) },
     mutedStatus: { color: palette.muted },
   });
 }

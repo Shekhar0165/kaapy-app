@@ -171,6 +171,38 @@ export function KaapyScoreCard({ score, onPress }: { score: KaapyScore; onPress?
   );
 }
 
+/**
+ * The Kaapy score on Home as one row: "Kaapy score 75 · Good  ›" (a dot in the band
+ * colour), plus the overdue line when there is one. Tapping opens the score screen,
+ * which has the full gauge.
+ */
+export function KaapyScoreRow({ score, onPress }: { score: KaapyScore; onPress: () => void }) {
+  const { s } = useScale();
+  const styles = createStyles(s);
+  const { t: translate } = useTranslation();
+  const band = translate(`score.band.${score.band}`);
+  const overdue = score.overdue ? overdueText(score.overdue) : null;
+  return (
+    <ScalePressable
+      accessibilityHint={translate('score.openHint')}
+      accessibilityLabel={[translate('score.a11y', { band, max: score.max, score: score.score }), overdue]
+        .filter(Boolean)
+        .join('. ')}
+      accessibilityRole="button"
+      onPress={onPress}
+      scaleTo={0.98}
+      style={styles.row}
+    >
+      <View style={styles.rowTop}>
+        <View style={[styles.rowDot, { backgroundColor: bandColors[score.band].main }]} />
+        <Text style={styles.rowText}>{translate('score.row', { band, score: score.score })}</Text>
+        <ChevronRightIcon color={palette.muted} size={s(18)} />
+      </View>
+      {overdue ? <Text style={styles.rowOverdue}>{overdue}</Text> : null}
+    </ScalePressable>
+  );
+}
+
 function createStyles(s: Scale) {
   return StyleSheet.create({
     wrap: { marginBottom: s(12) },
@@ -188,12 +220,12 @@ function createStyles(s: Scale) {
     gauge: { alignItems: 'center', justifyContent: 'flex-end' },
     gaugeCenter: { alignItems: 'center', bottom: 0, left: 0, position: 'absolute', right: 0 },
     gaugeScore: { color: palette.text, ...fonts.extraBold },
-    gaugeMax: { color: palette.muted, ...fonts.medium, fontSize: s.font(11) },
+    gaugeMax: { color: palette.muted, ...fonts.medium, fontSize: s.font(13) },
     bandPill: {
       alignSelf: 'flex-start',
       borderRadius: radius.pill,
       ...fonts.bold,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
       overflow: 'hidden',
       paddingHorizontal: s(10),
       paddingVertical: s(4),
@@ -211,8 +243,24 @@ function createStyles(s: Scale) {
     },
     progress: { gap: s(6) },
     progressTitle: { color: palette.text, ...fonts.semiBold, fontSize: s.font(14), lineHeight: s.line(20) },
-    progressMeta: { color: palette.muted, ...fonts.regular, fontSize: s.font(12) },
+    progressMeta: { color: palette.muted, ...fonts.regular, fontSize: s.font(13) },
     track: { backgroundColor: palette.track, borderRadius: s(4), height: s(8), overflow: 'hidden' },
+    row: {
+      backgroundColor: palette.surface,
+      borderColor: palette.border,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      gap: s(4),
+      justifyContent: 'center',
+      marginBottom: s(12),
+      minHeight: s(48),
+      paddingHorizontal: s(14),
+      paddingVertical: s(10),
+    },
+    rowTop: { alignItems: 'center', flexDirection: 'row', gap: s(10) },
+    rowDot: { borderRadius: s(5), height: s(10), width: s(10) },
+    rowText: { color: palette.text, flex: 1, ...fonts.semiBold, fontSize: s.font(15), lineHeight: s.line(21) },
+    rowOverdue: { color: palette.danger, ...fonts.semiBold, fontSize: s.font(13), lineHeight: s.line(19) },
     trackFill: { backgroundColor: palette.accent, borderRadius: s(4), height: '100%' },
   });
 }

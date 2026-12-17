@@ -74,6 +74,7 @@ const paidPayment: Payment = {
   id: 'p1',
   orderId: 'order_1',
   paidAt: '2026-12-09T06:01:00.000Z',
+  ref: null,
   status: 'paid',
 };
 
@@ -100,6 +101,7 @@ function withdrawal(overrides: Partial<Withdrawal> = {}): Withdrawal {
     paidAt: null,
     payBy: '2026-12-10T06:00:00.000Z',
     paymentReference: null,
+    ref: null,
     status: 'pending',
     ...overrides,
   };
@@ -137,7 +139,7 @@ describe('Pay (customer)', () => {
     const navigation = makeNavigation();
     const screen = await renderPay(navigation);
     const text = screen.text();
-    expect(text).toContain('Total due');
+    expect(text).toContain('You owe');
     expect(text).toContain('₹150');
     expect(text).toContain('Kaapy');
     expect(text).toContain('Sharma General Store');
@@ -223,6 +225,17 @@ describe('Kaapy credit card: wallet and Pay', () => {
     expect(screen.text()).toContain('Credit ₹0 of ₹100');
   });
 
+  test('compact: one line of what can still be bought, the limit, and the wallet', async () => {
+    const screen = await render(
+      <KaapyCreditCard compact credit={{ available: 24000, limit: 10000, status: 'on', used: 6000, wallet: 20000 }} />,
+      { withShop: false },
+    );
+    expect(screen.text()).toContain('You can still buy ₹240 on udhaar');
+    expect(screen.text()).toContain('Limit ₹100');
+    expect(screen.text()).toContain('Kaapy wallet ₹200');
+    expect(screen.text()).not.toContain('Credit ₹40 of ₹100');
+  });
+
   test('blocked: a Pay button', async () => {
     api.fetchCustomerCredit.mockResolvedValue({ credit: { available: 0, limit: 10000, status: 'blocked', used: 0 }, debtTotal: 5000, debts: [], termsAcceptedAt: null });
     const onPay = jest.fn();
@@ -230,7 +243,7 @@ describe('Kaapy credit card: wallet and Pay', () => {
       <KaapyCreditCard credit={{ available: 0, limit: 10000, status: 'blocked', used: 0 }} onPay={onPay} />,
       { withShop: false },
     );
-    await screen.pressButton('Pay Kaapy');
+    await screen.pressButton('Pay');
     expect(onPay).toHaveBeenCalled();
   });
 });
@@ -262,7 +275,7 @@ describe('Withdraw (shop)', () => {
     const screen = await renderWithdraw();
     const text = screen.text();
     expect(text).toContain('₹500');
-    expect(text).toContain("₹1 of Kaapy's 1% interest share you hold is deducted.");
+    expect(text).toContain("Kaapy keeps ₹1: its share of the interest your customers paid you.");
     expect(text).toContain('You get');
     expect(text).toContain('₹499');
     expect(text).toContain('To State Bank of India •••• 1234');
@@ -323,6 +336,27 @@ describe('Bank account (shop)', () => {
     });
     expect(screen.text()).toContain('•••• 1234');
     expect(screen.findButton('Edit')).toBeTruthy();
+  });
+
+  test('KYC not done: a popup that opens KYC (Not now just closes it)', async () => {
+    shopApi.fetchBank.mockResolvedValue(null);
+    shopApi.saveBank.mockRejectedValue(apiError(403, { code: 'kyc_required' }));
+    const navigation = makeNavigation();
+    const screen = await renderBank(navigation);
+    await screen.type('Account holder name', 'Rakesh Sharma');
+    await screen.type('Account number', '123456781234');
+    await screen.type('Confirm account number', '123456781234');
+    await screen.type('IFSC code', 'SBIN0001234');
+    await screen.pressButton('Save bank account');
+    expect(screen.text()).toContain('KYC needed');
+    expect(screen.text()).toContain('Complete your KYC (Aadhaar) before adding a bank account or withdrawing.');
+    await screen.pressButton('Not now');
+    expect(screen.text()).not.toContain('KYC needed');
+    expect(navigation.navigate).not.toHaveBeenCalled();
+
+    await screen.pressButton('Save bank account');
+    await screen.pressButton('Complete KYC');
+    expect(navigation.navigate).toHaveBeenCalledWith('Kyc');
   });
 
   test('an unknown IFSC shows an error', async () => {

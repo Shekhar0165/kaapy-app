@@ -35,6 +35,9 @@ jest.mock('../src/customer/api', () => ({
   fetchScore: jest.fn(() => Promise.reject(new Error('not loaded'))),
   fetchShop: jest.fn(),
   fetchShops: jest.fn(),
+  // Pay has its own tests (payments.test.tsx): here it only needs to open.
+  fetchPaymentSummary: jest.fn(() => new Promise(() => undefined)),
+  fetchPayments: jest.fn(() => new Promise(() => undefined)),
   fetchNotifications: jest.fn(),
   getCustomerProfile: jest.fn(),
   markNotificationsRead: jest.fn(),
@@ -192,8 +195,8 @@ beforeEach(async () => {
   api.markNotificationsRead.mockResolvedValue({ unreadCount: 0 });
   api.fetchKhataEntries.mockResolvedValue({
     items: [
-      { amount: 50000, balanceAfter: 465000, createdAt: '2026-10-14T06:13:00.000Z', id: 'e2', note: 'Tea, biscuits', type: 'gave' },
-      { amount: 20000, balanceAfter: 415000, createdAt: '2026-10-13T06:13:00.000Z', id: 'e1', note: null, type: 'got' },
+      { amount: 50000, balanceAfter: 465000, createdAt: '2026-10-14T06:13:00.000Z', id: 'e2', note: 'Tea, biscuits', ref: null, type: 'gave' },
+      { amount: 20000, balanceAfter: 415000, createdAt: '2026-10-13T06:13:00.000Z', id: 'e1', note: null, ref: null, type: 'got' },
     ],
     khata: khatas.items[0],
     nextCursor: null,
@@ -524,6 +527,8 @@ describe('customer mobile number', () => {
   });
 
   test('a wrong SMS code stays on the code screen with a translated message', async () => {
+    // Not the server's master code either.
+    api.confirmTestPhoneCode.mockRejectedValue(apiError(400, { code: 'invalid_code' }));
     const screen = await openAddPhone();
     const confirm = jest.fn(async () => {
       throw Object.assign(new Error('[auth/invalid-verification-code] raw firebase text'), {
@@ -535,6 +540,30 @@ describe('customer mobile number', () => {
     expect(screen.text()).not.toContain('raw firebase text');
     expect(route()).toBe('CustomerPhone');
     expect(api.verifyCustomerPhone).not.toHaveBeenCalled();
+  });
+
+  test('a wrong SMS code that is the master code (MASTER_OTP) still saves the number', async () => {
+    const screen = await openAddPhone();
+    const confirm = jest.fn(async () => {
+      throw Object.assign(new Error('wrong'), { code: 'auth/invalid-verification-code' });
+    });
+    await addPhone(screen, confirm);
+    expect(api.confirmTestPhoneCode).toHaveBeenCalled();
+    expect(api.verifyCustomerPhone).not.toHaveBeenCalled();
+    expect(screen.text()).toContain('Mobile number added');
+  });
+
+  test('Firebase cannot send the SMS (app not authorised): the master/test code is used instead', async () => {
+    jest.mocked(signInWithPhoneNumber).mockRejectedValueOnce(
+      Object.assign(new Error('not authorised'), { code: 'auth/app-not-authorized' }),
+    );
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const screen = await openAddPhone();
+    await screen.type('Mobile number', '9876543210');
+    await screen.pressButton('Send code');
+    expect(api.startTestPhoneCode).toHaveBeenCalledWith('+919876543210');
+    expect(screen.text()).not.toContain('could not send');
+    warn.mockRestore();
   });
 
   test('a number already on another customer account: a clear message, not saved', async () => {
@@ -620,13 +649,10 @@ describe('customer location', () => {
   });
 
   test('Account: shows the area, updates it later, and removes it', async () => {
-    jest.spyOn(require('react-native').Alert, 'alert').mockImplementation((...args: any[]) => {
-      const buttons = args[2] as { onPress?: () => void; style?: string }[];
-      buttons.find((button) => button.style === 'destructive')?.onPress?.();
-    });
     api.getCustomerProfile.mockResolvedValue({ ...profile, location: savedLocation });
     const screen = await openAccount();
     expect(screen.text()).toContain('Kothrud, Pune');
+    expect(screen.text()).toContain('Change location');
 
     await screen.press('Update your location');
     expect(route()).toBe('CustomerLocation');
@@ -637,7 +663,8 @@ describe('customer location', () => {
 
     api.getCustomerProfile.mockResolvedValue({ ...profile, location: null });
     await screen.pressButton('Remove location');
-    await ReactTestRenderer.act(async () => undefined);
+    expect(screen.text()).toContain('Remove your location?');
+    await screen.pressPopupButton('Remove location');
     expect(api.removeCustomerLocation).toHaveBeenCalled();
     expect(screen.text()).toContain('Not shared');
   });
@@ -659,8 +686,8 @@ describe('customer dashboard', () => {
     const screen = await renderApp({ signedIn: true });
     expect(api.fetchShops).toHaveBeenCalledWith({ page: 1, search: '' });
     const text = screen.text();
-    expect(text).toContain('You owe in total');
-    expect(text).toContain('SHOPS NEAR YOU');
+    expect(text).toContain('You owe');
+    expect(text).toContain('Shops near you');
     // Nearest first, in the server's order, with distances.
     expect(text.indexOf('Next Door Kirana')).toBeLessThan(text.indexOf('Sharma General Store'));
     expect(text.indexOf('Sharma General Store')).toBeLessThan(text.indexOf('Gupta Dairy'));
@@ -670,25 +697,66 @@ describe('customer dashboard', () => {
     expect(text).not.toContain('Share your location to see the nearest shops first');
   });
 
-  test('Kaapy credit: what is left of the limit, on Shops and My khatas', async () => {
+  test('Home starts with what they owe and a Pay button that opens Pay', async () => {
+    const screen = await renderApp({ signedIn: true });
+    const text = screen.text();
+    // "You owe" (with the amount) comes before the credit card and the shops.
+    expect(text.indexOf('You owe\n₹4,650')).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf('You owe\n₹4,650')).toBeLessThan(text.indexOf('Kaapy credit'));
+    expect(text).toContain('Paid in advance: ₹200');
+    await screen.pressButton('Pay');
+    expect(route()).toBe('CustomerPay');
+  });
+
+  test('owing nothing: Home says so in green, with no Pay button', async () => {
+    api.fetchKhatas.mockResolvedValue({ ...khatas, totalAdvance: 0, totalDue: 0 });
+    const screen = await renderApp({ signedIn: true });
+    expect(screen.text()).toContain('You owe nothing right now');
+    expect(screen.findButton('Pay')).toBeUndefined();
+  });
+
+  test('Kaapy credit: one line on Shops, the full card on My khatas', async () => {
     api.fetchKhatas.mockResolvedValue({ ...khatas, credit: { available: 4000, limit: 10000, status: 'on', used: 6000 } });
     const screen = await renderApp({ signedIn: true });
     expect(screen.text()).toContain('Kaapy credit');
-    expect(screen.text()).toContain('₹40');
-    expect(screen.text()).toContain('left of ₹100');
-    expect(screen.text()).toContain('Buy on udhaar at any Kaapy shop.');
+    expect(screen.text()).toContain('You can still buy ₹40 on udhaar');
+    expect(screen.text()).toContain('Limit ₹100');
+    expect(screen.text()).not.toContain('left of ₹100');
     await ReactTestRenderer.act(async () => {
       navigationRef.navigate('CustomerTabs', { screen: 'Khatas' });
     });
-    // Both tabs stay mounted: the card is on each.
-    expect(screen.text().split('left of ₹100').length - 1).toBe(2);
+    // Both tabs stay mounted: the full card is on My khatas.
+    expect(screen.text()).toContain('left of ₹100');
+    expect(screen.text()).toContain('Buy on udhaar at any Kaapy shop.');
   });
 
-  test('credit off: shows the terms, and turning it on (after agreeing) reloads the card', async () => {
-    const alert = jest.spyOn(require('react-native').Alert, 'alert').mockImplementation((...args: any[]) => {
-      const buttons = args[2] as { onPress?: () => void; style?: string }[];
-      buttons.find((button) => button.style !== 'cancel')?.onPress?.();
+  test('the Kaapy score is one row on Home that opens the score screen', async () => {
+    api.fetchScore.mockResolvedValueOnce({ band: 'good', current: null, events: [], max: 100, overdue: null, score: 75 });
+    const screen = await renderApp({ signedIn: true });
+    expect(screen.text()).toContain('Kaapy score 75 · Good');
+    await screen.press('Kaapy score 75 out of 100, Good');
+    expect(route()).toBe('CustomerScore');
+  });
+
+  test('shops: "All shops" when the nearest is over 20 km away', async () => {
+    api.fetchShops.mockResolvedValue({
+      ...shopsNearby,
+      items: shopsNearby.items.map((shop) => ({ ...shop, distanceMeters: shop.distanceMeters === null ? null : 25000 })),
     });
+    const screen = await renderApp({ signedIn: true });
+    expect(screen.text()).toContain('All shops');
+    expect(screen.text()).not.toContain('Shops near you');
+  });
+
+  test('no shops yet: Scan shop QR opens the scanner', async () => {
+    api.fetchShops.mockResolvedValue({ ...shopsNearby, items: [], total: 0 });
+    const screen = await renderApp({ signedIn: true });
+    expect(screen.text()).toContain('No shops on Kaapy yet.');
+    await screen.pressButton('Scan shop QR');
+    expect(route()).toBe('CustomerScan');
+  });
+
+  test('credit off: the terms popup, then turning it on (after agreeing) shows what changed and reloads the card', async () => {
     api.fetchKhatas.mockResolvedValue({ ...khatas, credit: { available: 0, limit: 10000, status: 'off', used: 0 } });
     const screen = await renderApp({ signedIn: true });
     expect(screen.text()).toContain('Buy on udhaar up to ₹100 at any Kaapy shop');
@@ -697,12 +765,44 @@ describe('customer dashboard', () => {
     api.turnOnCredit.mockResolvedValue({ credit: freshCredit, debtTotal: 0, debts: [], termsAcceptedAt: '2026-12-08T06:00:00.000Z' });
     api.fetchKhatas.mockResolvedValue({ ...khatas, credit: freshCredit });
     await screen.pressButton('Turn on Kaapy credit');
-    await ReactTestRenderer.act(async () => undefined); // the Alert's async onPress
-    expect(alert.mock.calls[0][0]).toBe('Turn on Kaapy credit?');
-    expect(alert.mock.calls[0][1]).toContain('2% of what you owe each shop that day is added');
+    // The terms, one point per paragraph, in Kaapy's popup.
+    expect(screen.text()).toContain('Turn on Kaapy credit?');
+    expect(screen.text()).toContain('You can buy on udhaar up to ₹100 in total at Kaapy shops.');
+    expect(screen.text()).toContain('2% of what you owe each shop that day is added');
+    expect(api.turnOnCredit).not.toHaveBeenCalled();
+
+    await screen.pressButton('I agree, turn on');
+    await ReactTestRenderer.act(async () => undefined);
     expect(api.turnOnCredit).toHaveBeenCalled();
-    expect(screen.text()).toContain('left of ₹100');
+    expect(screen.text()).toContain('Kaapy credit is on');
+    expect(screen.text()).toContain('You can now buy on udhaar up to ₹100 at any Kaapy shop.');
+    await screen.pressButton('OK');
+    expect(screen.text()).not.toContain('Kaapy credit is on');
+    expect(screen.text()).toContain('You can still buy ₹100 on udhaar');
     expect(screen.text()).not.toContain('Turn on Kaapy credit');
+  });
+
+  test('credit terms: Cancel closes the popup without turning anything on', async () => {
+    api.fetchKhatas.mockResolvedValue({ ...khatas, credit: { available: 0, limit: 10000, status: 'off', used: 0 } });
+    const screen = await renderApp({ signedIn: true });
+    await screen.pressButton('Turn on Kaapy credit');
+    expect(screen.text()).toContain('Turn on Kaapy credit?');
+    await screen.pressButton('Cancel');
+    expect(screen.text()).not.toContain('Turn on Kaapy credit?');
+    expect(api.turnOnCredit).not.toHaveBeenCalled();
+  });
+
+  test('credit needs KYC first: a popup that opens KYC', async () => {
+    api.fetchKhatas.mockResolvedValue({ ...khatas, credit: { available: 0, limit: 10000, status: 'off', used: 0 } });
+    api.turnOnCredit.mockRejectedValue(apiError(403, { code: 'kyc_required' }));
+    const screen = await renderApp({ signedIn: true });
+    await screen.pressButton('Turn on Kaapy credit');
+    await screen.pressButton('I agree, turn on');
+    await ReactTestRenderer.act(async () => undefined);
+    expect(screen.text()).toContain('KYC needed');
+    expect(screen.text()).toContain('Complete your KYC (Aadhaar) before turning on Kaapy credit.');
+    await screen.pressButton('Complete KYC');
+    expect(route()).toBe('CustomerKyc');
   });
 
   test('blocked: what they owe Kaapy, and for which shop', async () => {
@@ -732,12 +832,14 @@ describe('customer dashboard', () => {
     await ReactTestRenderer.act(() => new Promise((resolve) => setTimeout(resolve, 400)));
     expect(api.fetchShops).toHaveBeenLastCalledWith({ page: 1, search: 'zzz' });
     expect(screen.text()).toContain('No shops match "zzz".');
+    await screen.pressButton('Clear search');
+    expect(screen.input('Search shops').props.value).toBe('');
   });
 
   test('without a saved location: A to Z, with a prompt to share it', async () => {
     api.fetchShops.mockResolvedValue({ ...shopsNearby, sortedBy: 'name' });
     const screen = await renderApp({ signedIn: true });
-    expect(screen.text()).toContain('ALL SHOPS');
+    expect(screen.text()).toContain('All shops');
     await screen.pressButton('Share your location to see the nearest shops first');
     expect(route()).toBe('CustomerLocation');
   });
@@ -790,19 +892,46 @@ describe('customer dashboard', () => {
     expect(text).toContain('Only the shop can add or change entries.');
     // No way to add entries.
     expect(screen.findButton('You gave')).toBeUndefined();
+    // Something is owed: the Pay bar at the bottom opens Pay.
+    await pressTop(screen, 'Pay');
+    expect(route()).toBe('CustomerPay');
   });
 
-  test('updates: unread badge, list, mark all read', async () => {
+  test('a settled khata has no Pay bar; no entries says what comes next', async () => {
+    api.fetchKhatas.mockResolvedValue({ ...khatas, totalAdvance: 0, totalDue: 0 });
+    api.fetchKhataEntries.mockResolvedValue({ items: [], khata: { ...khatas.items[0], balance: 0 }, nextCursor: null });
     const screen = await renderApp({ signedIn: true });
-    expect(screen.root.findAll((node) => node.props.accessibilityLabel === 'Updates, 1 new')).not.toHaveLength(0);
-
     await ReactTestRenderer.act(async () => {
-      navigationRef.navigate('CustomerTabs', { screen: 'Updates' });
+      navigationRef.navigate('CustomerKhata', { khataId: 'khata-1' });
     });
+    expect(screen.text()).toContain('All settled with Sharma General Store');
+    expect(screen.text()).toContain('No entries yet.');
+    expect(screen.text()).toContain('When the shop adds udhaar or a payment, it shows up here.');
+    expect(screen.findButton('Pay')).toBeUndefined();
+  });
+
+  test('updates: the bell shows the unread count and opens the list; mark all read', async () => {
+    const screen = await renderApp({ signedIn: true });
+    const bell = () => screen.root.findAll((node) => node.props.accessibilityLabel === 'Updates, 1 new' && typeof node.props.onPress === 'function');
+    expect(bell()).not.toHaveLength(0);
+
+    await ReactTestRenderer.act(async () => bell()[0].props.onPress());
     expect(screen.text()).toContain('Sharma General Store: Rs.500 added to your khata (n2)');
     await screen.pressButton('Mark all read');
     expect(api.markNotificationsRead).toHaveBeenCalledWith();
     expect(screen.root.findAll((node) => node.props.accessibilityLabel === 'Updates, 1 new')).toHaveLength(0);
+  });
+
+  test('tab bar: Shops, Khatas, a raised Scan in the middle, History, Account', async () => {
+    const screen = await renderApp({ signedIn: true });
+    const tabs = screen.root
+      .findAll((node) => node.props.accessibilityRole === 'tab' && typeof node.props.onPress === 'function')
+      .map((node) => node.props.accessibilityLabel);
+    expect(tabs).toEqual(['Shops', 'Khatas', 'History', 'Account']);
+    const scanButton = screen.root.findAll((node) => node.props.testID === 'tab-center' && typeof node.props.onPress === 'function')[0];
+    expect(scanButton.props.accessibilityLabel).toBe('Scan');
+    await ReactTestRenderer.act(async () => scanButton.props.onPress());
+    expect(navigationRef.getCurrentRoute()?.name).toBe('CustomerScan');
   });
 
   test('a push while the app is open shows a toast and reloads; tapping a push opens the khata', async () => {
@@ -829,10 +958,6 @@ describe('customer dashboard', () => {
   });
 
   test('log out forgets this phone for push and returns to sign-in', async () => {
-    const alert = jest.spyOn(require('react-native').Alert, 'alert').mockImplementation((...args: any[]) => {
-      const buttons = args[2] as { onPress?: () => void; style?: string }[];
-      buttons.find((button) => button.style === 'destructive')?.onPress?.();
-    });
     const screen = await renderApp({ signedIn: true });
     await ReactTestRenderer.act(async () => {
       navigationRef.navigate('CustomerTabs', { screen: 'Account' });
@@ -840,7 +965,8 @@ describe('customer dashboard', () => {
     expect(screen.text()).toContain('+91 98765 43210');
     expect(screen.text()).toContain('ramesh@gmail.com');
     await screen.pressButton('Log out');
-    expect(alert).toHaveBeenCalled();
+    expect(screen.text()).toContain('Log out of Kaapy?');
+    await screen.pressPopupButton('Log out');
     expect(api.signOutCustomer).toHaveBeenCalledWith('fcm-test-token-aaaaaaaaaaaa');
     expect(route()).toBe('Welcome');
     // The next Continue with Google asks which account to use.
@@ -848,10 +974,6 @@ describe('customer dashboard', () => {
   });
 
   test('account: change or remove the mobile number', async () => {
-    jest.spyOn(require('react-native').Alert, 'alert').mockImplementation((...args: any[]) => {
-      const buttons = args[2] as { onPress?: () => void; style?: string }[];
-      buttons.find((button) => button.style === 'destructive')?.onPress?.();
-    });
     const screen = await renderApp({ signedIn: true });
     await ReactTestRenderer.act(async () => {
       navigationRef.navigate('CustomerTabs', { screen: 'Account' });
@@ -862,9 +984,12 @@ describe('customer dashboard', () => {
       return { ...profile, phone: null };
     });
     await screen.pressButton('Remove mobile number');
-    await ReactTestRenderer.act(async () => undefined); // the Alert's async onPress
+    expect(screen.text()).toContain('Remove your mobile number?');
+    await screen.pressPopupButton('Remove mobile number');
     expect(api.removeCustomerPhone).toHaveBeenCalled();
     expect(screen.text()).toContain('Not added yet');
+    // The location row has its own words, not the phone's.
+    expect(screen.text()).toContain('Add location');
 
     await screen.pressButton('Add');
     expect(route()).toBe('CustomerPhone');
@@ -905,7 +1030,7 @@ describe('khata requests and My khatas', () => {
     });
     const text = screen.text();
     expect(text).toContain('My khatas');
-    expect(text).toContain('You owe in total');
+    expect(text).toContain('You owe');
     expect(text).toContain('Gupta Dairy');
     expect(text).toContain('Paid in advance: ₹200');
     // The Shops tab stays mounted with its own Gupta Dairy row: the khata row is the last one.

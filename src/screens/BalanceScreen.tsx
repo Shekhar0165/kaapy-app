@@ -1,17 +1,22 @@
-import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FadeIn, motion, ScalePressable } from '../animations/motion';
 import type { BalanceReport, ReportPeriod } from '../api/reports';
-import { fetchWithdrawals, type WithdrawalList } from '../api/withdrawals';
-import { ArrowDownLeftIcon, ArrowUpRightIcon } from '../components/icons';
+import { fetchShopKyc } from '../api/kyc';
+import { fetchBank, fetchWithdrawals, type WithdrawalList } from '../api/withdrawals';
+import { AmountCard } from '../components/AmountCard';
+import { AmountCardSkeleton } from '../components/AmountCardSkeleton';
+import { ArrowDownLeftIcon, ArrowUpRightIcon, CheckIcon } from '../components/icons';
+import { useKycStatus } from '../components/KycBanner';
+import { usePopup } from '../components/Popup';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SectionLabel } from '../components/SectionLabel';
+import { Bone, BoneRows, Skeleton } from '../components/Skeleton';
 import { useBalanceReport } from '../hooks/useBalanceReport';
-import type { MainTabParamList } from '../navigation';
+import type { MainTabScreenProps } from '../navigation';
 import { entryColors, fonts, palette, radius } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
 import { formatIstDateTime } from '../utils/datetime';
@@ -20,7 +25,7 @@ import { t } from '../i18n';
 import { shopEntryTitle } from '../utils/entryText';
 import { useTranslation } from 'react-i18next';
 
-type Props = BottomTabScreenProps<MainTabParamList, 'Balance'>;
+type Props = MainTabScreenProps<'Balance'>;
 
 const PERIODS: ReportPeriod[] = ['today', 'month', 'all'];
 
@@ -47,11 +52,18 @@ export function BalanceScreen({ navigation }: Props) {
   const [now, setNow] = useState(() => Date.now());
   // Money Kaapy holds for the shop (online and wallet payments). Hidden if it can't load.
   const [payout, setPayout] = useState<WithdrawalList | null>(null);
+  // Whether a bank account is saved: null until known (or when it can't be told).
+  const [hasBank, setHasBank] = useState<boolean | null>(null);
   const loadPayout = useRef(() => {
     fetchWithdrawals()
       .then(setPayout)
       .catch(() => undefined);
+    fetchBank()
+      .then((bank) => setHasBank(bank !== null))
+      .catch(() => undefined);
   }).current;
+  const kyc = useKycStatus(fetchShopKyc, navigation);
+  const { showPopup } = usePopup();
   useEffect(loadPayout, [loadPayout]);
 
   // Fresh numbers every time the tab is opened (e.g. after saving an entry).
@@ -83,8 +95,63 @@ export function BalanceScreen({ navigation }: Props) {
   }
 
   function openWithdraw() {
-    navigation.navigate('Profile', { initial: false, screen: 'Withdraw' });
+    navigation.navigate('Withdraw');
   }
+
+  // Getting paid takes KYC (when Kaapy asks for it), then a bank account, then Withdraw.
+  const kycStep = kyc?.available && kyc.required ? { done: kyc.status === 'verified', key: 'kyc' as const } : null;
+  const payoutSteps = [
+    ...(kycStep ? [kycStep] : []),
+    { done: hasBank === true, key: 'bank' as const },
+    { done: false, key: 'withdraw' as const },
+  ];
+  const nextPayoutStep = hasBank === null ? null : payoutSteps.find((step) => !step.done)!;
+  const showPayoutSteps = nextPayoutStep !== null && nextPayoutStep.key !== 'withdraw';
+  const PAYOUT_STEP_LABELS = { bank: 'balance.stepBank', kyc: 'balance.stepKyc', withdraw: 'balance.stepWithdraw' } as const;
+
+  function openPayoutStep() {
+    if (nextPayoutStep?.key === 'kyc') navigation.navigate('Kyc');
+    else if (nextPayoutStep?.key === 'bank') navigation.navigate('BankAccount');
+    else openWithdraw();
+  }
+
+  function explain(kind: 'owe' | 'withKaapy') {
+    showPopup(
+      kind === 'owe'
+        ? {
+            icon: 'check',
+            points: [t('balance.oweInfo1'), t('balance.oweInfo3'), t('balance.oweInfo2')],
+            primary: { label: t('common.ok') },
+            title: t('balance.customersOwe'),
+          }
+        : {
+            icon: 'wallet',
+            points: [
+              t('balance.withKaapyInfo1'),
+              t('balance.withKaapyInfo2'),
+              t('balance.withKaapyInfo3'),
+              // Why it can go below zero (and what happens then), only when it has.
+              ...(payout && payout.balance < 0 ? [t('balance.owesKaapyInfo', { amount: formatPaise(-payout.balance) })] : []),
+            ],
+            primary: { label: t('common.ok') },
+            title: t('balance.withKaapy'),
+            tone: 'gold',
+          },
+    );
+  }
+
+  // 28dp to look at, 44dp to tap (hitSlop).
+  const infoButton = (kind: 'owe' | 'withKaapy') => (
+    <Pressable
+      accessibilityLabel={t('balance.whatIsThis')}
+      accessibilityRole="button"
+      hitSlop={8}
+      onPress={() => explain(kind)}
+      style={({ pressed }) => [styles.info, pressed && styles.pressed]}
+    >
+      <Text style={styles.infoText}>?</Text>
+    </Pressable>
+  );
 
   function refresh() {
     loadPayout();
@@ -119,32 +186,6 @@ export function BalanceScreen({ navigation }: Props) {
           />
         </FadeIn>
 
-        <FadeIn delay={motion.stagger} distance={12}>
-        <View accessibilityRole="tablist" style={styles.chips}>
-          {PERIODS.map((option) => {
-            const isActive = option === period;
-            return (
-              <Pressable
-                key={option}
-                accessibilityLabel={t(`balance.show.${option}`)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: isActive }}
-                onPress={() => choosePeriod(option)}
-                style={({ pressed }) => [styles.chip, isActive && styles.chipActive, pressed && styles.pressed]}
-              >
-                <Text
-                  adjustsFontSizeToFit
-                  numberOfLines={1}
-                  style={[styles.chipLabel, isActive && styles.chipLabelActive]}
-                >
-                  {t(`balance.chip.${option}`)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        </FadeIn>
-
         {balance.status === 'error' && !report ? (
           <View style={styles.errorState}>
             <Text style={styles.empty}>{balance.error ?? t('balance.loadFailed')}</Text>
@@ -153,67 +194,137 @@ export function BalanceScreen({ navigation }: Props) {
         ) : (
           <>
             <FadeIn delay={motion.stagger} from="scale">
-            <View accessible style={styles.hero}>
-              <Text style={styles.heroLabel}>{t('home.totalDue')}</Text>
-              {report ? (
-                <>
-                  <Text adjustsFontSizeToFit minimumFontScale={0.5} numberOfLines={1} style={styles.heroAmount}>
-                    {formatPaise(report.totalDue)}
-                  </Text>
-                  <View style={styles.pills}>
-                    <View style={styles.pill}>
-                      <Text style={styles.pillText}>{duesLine(report)}</Text>
-                    </View>
-                    {report.totalAdvance > 0 ? (
-                      <View style={styles.pill}>
-                        <Text style={styles.pillText}>
-                          {t('balance.advance', { amount: formatPaise(report.totalAdvance) })}
-                        </Text>
-                      </View>
-                    ) : null}
+            {report ? (
+              <AmountCard
+                accessory={infoButton('owe')}
+                amount={formatPaise(report.totalDue)}
+                label={t('balance.customersOwe')}
+                tone="due"
+              >
+                <View style={styles.pills}>
+                  <View style={styles.pill}>
+                    <Text style={styles.pillText}>{duesLine(report)}</Text>
                   </View>
-                </>
-              ) : (
-                <>
-                  <View style={[styles.skeleton, styles.skeletonOnAccent, styles.skeletonAmount]} />
-                  <View style={[styles.skeleton, styles.skeletonOnAccent, styles.skeletonLine]} />
-                </>
-              )}
-            </View>
+                  {report.totalAdvance > 0 ? (
+                    <View style={styles.pill}>
+                      <Text style={styles.pillText}>
+                        {t('balance.advance', { amount: formatPaise(report.totalAdvance) })}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </AmountCard>
+            ) : (
+              <AmountCardSkeleton
+                accessory={infoButton('owe')}
+                label={t('balance.customersOwe')}
+                loadingLabel={t('common.loading')}
+              />
+            )}
             </FadeIn>
 
             {payout ? (
               <FadeIn delay={motion.stagger * 2} distance={12}>
                 <View style={styles.payout}>
-                  <View accessible style={styles.payoutCopy}>
-                    <Text style={styles.payoutLabel}>{t('withdraw.canWithdraw')}</Text>
-                    <Text adjustsFontSizeToFit numberOfLines={1} style={styles.payoutAmount}>
-                      {formatPaise(payout.available)}
-                    </Text>
-                    <Text style={styles.count}>
-                      {payout.balance < 0
-                        ? t('withdraw.owesKaapy', { amount: formatPaise(-payout.balance) })
-                        : payout.pendingTotal > 0
-                          ? t('withdraw.pending', { amount: formatPaise(payout.pendingTotal) })
-                          : t('withdraw.balanceNote')}
-                    </Text>
+                  <View style={styles.payoutTop}>
+                    <View style={styles.payoutCopy}>
+                      <View style={styles.labelRow}>
+                        <Text style={styles.payoutLabel}>{t('balance.withKaapy')}</Text>
+                        {infoButton('withKaapy')}
+                      </View>
+                      <Text adjustsFontSizeToFit numberOfLines={1} style={styles.payoutAmount}>
+                        {formatPaise(payout.available)}
+                      </Text>
+                      <Text style={styles.count}>
+                        {payout.balance < 0
+                          ? t('withdraw.owesKaapy', { amount: formatPaise(-payout.balance) })
+                          : payout.pendingTotal > 0
+                            ? t('withdraw.pending', { amount: formatPaise(payout.pendingTotal) })
+                            : t('balance.withKaapyNote')}
+                      </Text>
+                    </View>
+                    {showPayoutSteps ? null : (
+                      <PrimaryButton
+                        color={palette.gold}
+                        label={t('withdraw.withdraw')}
+                        onPress={openWithdraw}
+                        style={styles.payoutButton}
+                        textColor={palette.onGold}
+                      />
+                    )}
                   </View>
-                  <PrimaryButton
-                    color={palette.gold}
-                    label={t('withdraw.withdraw')}
-                    onPress={openWithdraw}
-                    style={styles.payoutButton}
-                    textColor={palette.onGold}
-                  />
+                  {showPayoutSteps ? (
+                    <View style={styles.payoutSteps}>
+                      <Text style={styles.payoutStepsTitle}>{t('balance.getPaidTitle')}</Text>
+                      <View style={styles.stepRow}>
+                        {payoutSteps.map((step, index) => {
+                          const isNext = step === nextPayoutStep;
+                          return (
+                            <View key={step.key} style={styles.step}>
+                              <View style={[styles.stepDot, step.done && styles.stepDotDone, isNext && styles.stepDotNext]}>
+                                {step.done ? (
+                                  <CheckIcon color={palette.onAccent} size={s(12)} strokeWidth={3} />
+                                ) : (
+                                  <Text style={[styles.stepNumber, isNext && styles.stepNumberNext]}>{index + 1}</Text>
+                                )}
+                              </View>
+                              <Text numberOfLines={2} style={[styles.stepLabel, isNext && styles.stepLabelNext]}>
+                                {t(PAYOUT_STEP_LABELS[step.key])}
+                              </Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                      {nextPayoutStep?.key === 'kyc' && kyc?.status === 'pending_review' ? (
+                        <Text style={styles.count}>{t('balance.kycChecking')}</Text>
+                      ) : null}
+                      <PrimaryButton
+                        color={palette.gold}
+                        label={
+                          nextPayoutStep?.key === 'kyc'
+                            ? kyc?.status === 'pending_review'
+                              ? t('kyc.refresh')
+                              : t('kyc.goToKyc')
+                            : t('withdraw.addBank')
+                        }
+                        onPress={openPayoutStep}
+                        textColor={palette.onGold}
+                      />
+                    </View>
+                  ) : null}
                 </View>
               </FadeIn>
             ) : null}
+
+            {/* The period chips sit right above the two cards they change. */}
+            <FadeIn delay={motion.stagger * 2} distance={12}>
+            <View accessibilityRole="tablist" style={styles.chips}>
+              {PERIODS.map((option) => {
+                const isActive = option === period;
+                return (
+                  <Pressable
+                    key={option}
+                    accessibilityLabel={t(`balance.show.${option}`)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: isActive }}
+                    hitSlop={4}
+                    onPress={() => choosePeriod(option)}
+                    style={({ pressed }) => [styles.chip, isActive && styles.chipActive, pressed && styles.pressed]}
+                  >
+                    <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>
+                      {t(`balance.chip.${option}`)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            </FadeIn>
 
             <FadeIn delay={motion.stagger * 2} distance={12}>
             <View style={styles.monthGrid}>
               <View style={styles.monthCard}>
                 <View style={styles.monthLabelRow}>
-                  <ArrowUpRightIcon color={palette.muted} size={s(14)} strokeWidth={2.6} />
+                  <ArrowUpRightIcon color={palette.due} size={s(14)} strokeWidth={2.6} />
                   <Text style={styles.monthLabel}>{t(`balance.given.${period}`)}</Text>
                 </View>
                 {report ? (
@@ -231,12 +342,15 @@ export function BalanceScreen({ navigation }: Props) {
                     </Text>
                   </>
                 ) : (
-                  <View style={[styles.skeleton, styles.skeletonSmall]} />
+                  <Skeleton label={t('common.loading')} style={styles.monthSkeleton}>
+                    <Bone height={22} width="70%" />
+                    <Bone width="45%" />
+                  </Skeleton>
                 )}
               </View>
               <View style={styles.monthCard}>
                 <View style={styles.monthLabelRow}>
-                  <ArrowDownLeftIcon color={palette.muted} size={s(14)} strokeWidth={2.6} />
+                  <ArrowDownLeftIcon color={palette.teal} size={s(14)} strokeWidth={2.6} />
                   <Text style={styles.monthLabel}>{t(`balance.received.${period}`)}</Text>
                 </View>
                 {report ? (
@@ -254,7 +368,10 @@ export function BalanceScreen({ navigation }: Props) {
                     </Text>
                   </>
                 ) : (
-                  <View style={[styles.skeleton, styles.skeletonSmall]} />
+                  <Skeleton label={t('common.loading')} style={styles.monthSkeleton}>
+                    <Bone height={22} width="70%" />
+                    <Bone width="45%" />
+                  </Skeleton>
                 )}
               </View>
             </View>
@@ -264,11 +381,17 @@ export function BalanceScreen({ navigation }: Props) {
             <View style={styles.card}>
               <SectionLabel>{t('balance.whoOwes')}</SectionLabel>
               {isFirstLoad ? (
-                <View style={styles.debtors}>
+                <Skeleton label={t('common.loading')} style={styles.debtors}>
                   {[0, 1, 2].map((index) => (
-                    <View key={index} style={[styles.skeleton, styles.skeletonRow]} />
+                    <View key={index} style={styles.debtor}>
+                      <View style={styles.debtorRow}>
+                        <Bone height={15} width="45%" />
+                        <Bone height={15} width="20%" />
+                      </View>
+                      <Bone height={8} round={4} />
+                    </View>
                   ))}
-                </View>
+                </Skeleton>
               ) : !report || report.topDebtors.length === 0 ? (
                 <Text style={styles.empty}>{t('balance.noDuesNow')}</Text>
               ) : (
@@ -309,11 +432,9 @@ export function BalanceScreen({ navigation }: Props) {
             <View style={styles.card}>
               <SectionLabel>{t('balance.recent')}</SectionLabel>
               {isFirstLoad ? (
-                <View style={styles.recentList}>
-                  {[0, 1, 2].map((index) => (
-                    <View key={index} style={[styles.skeleton, styles.skeletonRow]} />
-                  ))}
-                </View>
+                <Skeleton label={t('common.loading')} style={styles.recentList}>
+                  <BoneRows avatar={false} count={3} />
+                </Skeleton>
               ) : !report || report.recent.length === 0 ? (
                 <Text style={styles.empty}>{t('home.noEntries')}</Text>
               ) : (
@@ -374,10 +495,11 @@ function createStyles(s: Scale) {
     updated: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     chips: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: s(8),
       marginBottom: s(12),
     },
@@ -388,6 +510,7 @@ function createStyles(s: Scale) {
       borderRadius: radius.pill,
       borderWidth: 1,
       justifyContent: 'center',
+      minHeight: s(38),
       paddingHorizontal: s(14),
       paddingVertical: s(7),
     },
@@ -403,57 +526,116 @@ function createStyles(s: Scale) {
     chipLabelActive: {
       color: palette.accent,
     },
-    // Design .hero
-    hero: {
-      backgroundColor: palette.accent,
-      borderRadius: radius.hero,
-      marginBottom: s(12),
-      padding: s(18),
-    },
-    heroLabel: {
-      color: palette.onAccent,
-      ...fonts.medium,
-      fontSize: s.font(14),
-      opacity: 0.85,
-    },
-    heroAmount: {
-      color: palette.onAccent,
-      ...fonts.extraBold,
-      fontSize: s.font(38),
-      marginBottom: s(8),
-      marginTop: s(2),
-    },
     pills: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: s(6),
     },
     pill: {
-      backgroundColor: 'rgba(255,255,255,0.16)',
+      backgroundColor: palette.surface,
       borderRadius: radius.pill,
       paddingHorizontal: s(10),
       paddingVertical: s(5),
     },
     pillText: {
-      color: palette.onAccent,
+      color: palette.text,
       ...fonts.medium,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     // The Kaapy balance: a white card, gold Withdraw on the right.
     payout: {
-      alignItems: 'center',
       backgroundColor: palette.surface,
       borderColor: palette.gold,
       borderRadius: radius.card,
       borderWidth: 1,
-      flexDirection: 'row',
       gap: s(12),
       marginBottom: s(12),
       padding: s(14),
     },
+    payoutTop: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: s(12),
+    },
     payoutCopy: {
       flex: 1,
       gap: s(2),
+    },
+    labelRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: s(6),
+    },
+    info: {
+      alignItems: 'center',
+      backgroundColor: palette.surface,
+      borderColor: palette.muted,
+      borderRadius: s(14),
+      borderWidth: 1.5,
+      height: s(28),
+      justifyContent: 'center',
+      width: s(28),
+    },
+    infoText: {
+      color: palette.text,
+      ...fonts.bold,
+      fontSize: s.font(15),
+      lineHeight: s.line(18),
+    },
+    payoutSteps: {
+      borderTopColor: palette.border,
+      borderTopWidth: 1,
+      gap: s(10),
+      paddingTop: s(12),
+    },
+    payoutStepsTitle: {
+      color: palette.text,
+      ...fonts.semiBold,
+      fontSize: s.font(14),
+    },
+    stepRow: {
+      flexDirection: 'row',
+      gap: s(8),
+    },
+    step: {
+      alignItems: 'center',
+      flex: 1,
+      gap: s(4),
+    },
+    stepDot: {
+      alignItems: 'center',
+      borderColor: palette.border,
+      borderRadius: s(12),
+      borderWidth: 1.5,
+      height: s(24),
+      justifyContent: 'center',
+      width: s(24),
+    },
+    stepDotDone: {
+      backgroundColor: palette.accent,
+      borderColor: palette.accent,
+    },
+    stepDotNext: {
+      borderColor: palette.gold,
+      borderWidth: 2,
+    },
+    stepNumber: {
+      color: palette.muted,
+      ...fonts.bold,
+      fontSize: s.font(13),
+    },
+    stepNumberNext: {
+      color: palette.onGold,
+    },
+    stepLabel: {
+      color: palette.muted,
+      ...fonts.medium,
+      fontSize: s.font(13),
+      textAlign: 'center',
+    },
+    stepLabelNext: {
+      color: palette.text,
+      ...fonts.bold,
     },
     payoutLabel: {
       color: palette.muted,
@@ -501,7 +683,7 @@ function createStyles(s: Scale) {
     count: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     // Design .card
     card: {
@@ -545,7 +727,7 @@ function createStyles(s: Scale) {
       overflow: 'hidden',
     },
     fill: {
-      backgroundColor: palette.accent,
+      backgroundColor: palette.due,
       borderRadius: 4,
       height: 8,
     },
@@ -576,7 +758,7 @@ function createStyles(s: Scale) {
     recentMeta: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     recentAmount: {
       ...fonts.bold,
@@ -593,30 +775,9 @@ function createStyles(s: Scale) {
       gap: s(12),
       marginTop: s(12),
     },
-    skeleton: {
-      backgroundColor: palette.track,
-      borderRadius: 6,
-    },
-    skeletonOnAccent: {
-      backgroundColor: 'rgba(255,255,255,0.25)',
-    },
-    skeletonAmount: {
-      height: s(38),
-      marginBottom: s(8),
-      marginTop: s(2),
-      width: '55%',
-    },
-    skeletonLine: {
-      height: s(22),
-      width: '40%',
-    },
-    skeletonSmall: {
-      height: s(24),
-      width: '70%',
-    },
-    skeletonRow: {
-      height: s(40),
-      marginTop: s(8),
+    monthSkeleton: {
+      gap: s(8),
+      marginTop: s(6),
     },
   });
 }

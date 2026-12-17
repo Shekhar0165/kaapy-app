@@ -81,7 +81,7 @@ function createStyles(s: Scale) {
     description: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
       lineHeight: s.line(18),
     },
   });

@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { friendlyErrorMessage } from '../api/errors';
+import { friendlyErrorMessage, parseApiError } from '../api/errors';
 import { fetchCustomerCredit, turnOnCredit, type KaapyCredit, type KaapyDebt } from '../customer/api';
 import { useCustomerSession } from '../customer/CustomerSession';
 import { fonts, palette, radius } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
 import { formatPaise } from '../utils/money';
-import { useSuccess } from '../animations/Success';
+import { kycNeededPopup } from './KycBanner';
+import { usePopup } from './Popup';
 import { PrimaryButton } from './PrimaryButton';
 
 /**
@@ -18,11 +19,25 @@ import { PrimaryButton } from './PrimaryButton';
  * - blocked: a shop cashed out their khata, so they owe Kaapy; no udhaar until paid
  *   (with a Pay button when `onPay` is given).
  * Money in the customer's Kaapy wallet adds to what they can spend (`available` includes it).
+ * The bar shows the part of the limit already used, in the owed colour.
+ * `compact` (Home): when on, one white card with a single line ("You can still buy ₹40
+ * on udhaar"), the limit and the bar; off and blocked look the same either way.
  */
-export function KaapyCreditCard({ credit, onPay }: { credit: KaapyCredit; onPay?: () => void }) {
+export function KaapyCreditCard({
+  credit,
+  onPay,
+  onKycNeeded,
+  compact = false,
+}: {
+  credit: KaapyCredit;
+  onPay?: () => void;
+  /** Opens KYC when turning credit on needs it first. */
+  onKycNeeded?: () => void;
+  compact?: boolean;
+}) {
   const { s } = useScale();
   const styles = createStyles(s);
-  const { celebrate } = useSuccess();
+  const { showPopup } = usePopup();
   const { t } = useTranslation();
   const { markDataChanged } = useCustomerSession();
   const [isTurningOn, setIsTurningOn] = useState(false);
@@ -43,10 +58,18 @@ export function KaapyCreditCard({ credit, onPay }: { credit: KaapyCredit; onPay?
   }, [credit.status]);
 
   function askTurnOn() {
-    Alert.alert(t('credit.termsTitle'), t('credit.terms', { limit: formatPaise(credit.limit) }), [
-      { style: 'cancel', text: t('common.cancel') },
-      { onPress: turnOn, text: t('credit.agree') },
-    ]);
+    showPopup({
+      icon: 'wallet',
+      // The terms are written as short paragraphs: one point each.
+      points: t('credit.terms', { limit: formatPaise(credit.limit) })
+        .split(/\n\s*\n/)
+        .map((point) => point.trim())
+        .filter(Boolean),
+      primary: { label: t('credit.agree'), onPress: turnOn },
+      secondary: { label: t('common.cancel') },
+      title: t('credit.termsTitle'),
+      tone: 'gold',
+    });
   }
 
   async function turnOn() {
@@ -54,9 +77,17 @@ export function KaapyCreditCard({ credit, onPay }: { credit: KaapyCredit; onPay?
     setError(null);
     try {
       await turnOnCredit();
-      celebrate({ title: t('success.creditOn') });
+      showPopup({
+        icon: 'check',
+        message: t('credit.onNote', { limit: formatPaise(credit.limit) }),
+        primary: { label: t('common.ok') },
+        title: t('success.creditOn'),
+      });
       markDataChanged();
     } catch (failure) {
+      if (parseApiError(failure).code === 'kyc_required' && onKycNeeded) {
+        showPopup(kycNeededPopup(t('kyc.requiredCustomer'), onKycNeeded));
+      }
       setError(friendlyErrorMessage(failure, 'credit.turnOnFailed'));
     } finally {
       setIsTurningOn(false);
@@ -123,6 +154,31 @@ export function KaapyCreditCard({ credit, onPay }: { credit: KaapyCredit; onPay?
     wallet > 0
       ? t('credit.a11yWallet', { available, credit: creditLeft, limit, wallet: formatPaise(wallet) })
       : t('credit.a11y', { available, limit });
+  const usedWidth = { width: `${Math.round(usedShare * 100)}%` } as const;
+
+  if (compact) {
+    return (
+      <View accessibilityLabel={a11y} accessible style={styles.compactCard}>
+        <View style={styles.compactTop}>
+          <Text style={styles.compactLabel}>{t('credit.title')}</Text>
+          <Text style={styles.compactLimit}>{t('credit.limitShort', { limit })}</Text>
+        </View>
+        <Text style={styles.compactMain}>{t('credit.canBuy', { amount: available })}</Text>
+        <View style={[styles.track, styles.compactTrack]}>
+          <View style={[styles.fill, usedWidth]} />
+        </View>
+        {wallet > 0 ? (
+          <View style={[styles.pill, styles.walletPill]}>
+            <Text style={[styles.pillText, styles.walletPillText]}>
+              {t('credit.wallet', { amount: formatPaise(wallet) })}
+            </Text>
+          </View>
+        ) : null}
+        {credit.available > 0 ? null : <Text style={styles.compactNote}>{t('credit.noneLeft')}</Text>}
+      </View>
+    );
+  }
+
   return (
     <View accessibilityLabel={a11y} accessible style={styles.hero}>
       <Text style={styles.label}>{t('credit.title')}</Text>
@@ -144,7 +200,7 @@ export function KaapyCreditCard({ credit, onPay }: { credit: KaapyCredit; onPay?
         ) : null}
       </View>
       <View style={styles.track}>
-        <View style={[styles.fill, { width: `${Math.round((1 - usedShare) * 100)}%` }]} />
+        <View style={[styles.fill, usedWidth]} />
       </View>
       <Text style={styles.note}>{credit.available > 0 ? t('credit.note') : t('credit.noneLeft')}</Text>
       <Text style={styles.note}>{t('credit.interestNote')}</Text>
@@ -190,7 +246,7 @@ function createStyles(s: Scale) {
     pillText: {
       color: palette.onAccent,
       ...fonts.medium,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     // The wallet in gold: prepaid money, the highlight on the green hero.
     walletPill: {
@@ -208,8 +264,9 @@ function createStyles(s: Scale) {
       marginTop: s(12),
       overflow: 'hidden',
     },
+    // The used part of the limit: owed money, so the owed orange.
     fill: {
-      backgroundColor: palette.gold,
+      backgroundColor: palette.due,
       borderRadius: s(4),
       height: '100%',
     },
@@ -219,6 +276,53 @@ function createStyles(s: Scale) {
       fontSize: s.font(13),
       lineHeight: s.line(19),
       marginTop: s(4),
+    },
+    // Compact (Home): a white card, one line, the limit and the used bar.
+    compactCard: {
+      backgroundColor: palette.surface,
+      borderColor: palette.border,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      gap: s(6),
+      marginBottom: s(12),
+      paddingHorizontal: s(14),
+      paddingVertical: s(12),
+    },
+    compactTop: {
+      alignItems: 'flex-start',
+      columnGap: s(10),
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+    },
+    compactLabel: {
+      color: palette.accent,
+      ...fonts.bold,
+      fontSize: s.font(14),
+      lineHeight: s.line(20),
+    },
+    compactLimit: {
+      color: palette.muted,
+      ...fonts.medium,
+      fontSize: s.font(13),
+      lineHeight: s.line(20),
+    },
+    compactMain: {
+      color: palette.text,
+      ...fonts.bold,
+      fontSize: s.font(16),
+      lineHeight: s.line(22),
+    },
+    compactTrack: {
+      backgroundColor: palette.track,
+      marginBottom: 0,
+      marginTop: s(2),
+    },
+    compactNote: {
+      color: palette.muted,
+      ...fonts.regular,
+      fontSize: s.font(13),
+      lineHeight: s.line(19),
     },
     // Off: the terms as key-value style rows, then the green button.
     offWrap: {

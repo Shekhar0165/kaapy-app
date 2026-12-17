@@ -1,7 +1,5 @@
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -15,21 +13,29 @@ import { useTranslation } from 'react-i18next';
 
 import { FadeIn, motion, ScalePressable } from '../animations/motion';
 import { PopOnChange } from '../animations/PopOnChange';
+import { AmountCard } from '../components/AmountCard';
+import { AmountCardSkeleton } from '../components/AmountCardSkeleton';
 import { Avatar } from '../components/Avatar';
 import { fetchKhataRequests, onKhataRequestsChanged } from '../api/khataRequests';
-import { ChevronRightIcon, SearchIcon, UserPlusIcon } from '../components/icons';
+import { fetchShopKyc } from '../api/kyc';
+import { GettingStartedCard, useGettingStarted, type SetupStepKey } from '../components/GettingStarted';
+import { KycBanner, useKycStatus } from '../components/KycBanner';
+import { ChevronRightIcon, MessageIcon, QrCodeIcon, SearchIcon, UserPlusIcon } from '../components/icons';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { useComplaintCounts } from '../hooks/useComplaintCounts';
 import { useCustomers, type CustomerFilter, type CustomerSummary } from '../hooks/useCustomers';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useShopProfile } from '../hooks/useShopProfile';
-import type { CustomersStackParamList } from '../navigation';
+import type { CustomersScreenProps } from '../navigation';
+import { ShopWelcome, useShopWelcome } from '../components/ShopWelcome';
+import { BoneRows, Skeleton, SkeletonListFooter } from '../components/Skeleton';
 import { fonts, palette, radius } from '../theme/theme';
 import { useScale, type Scale } from '../theme/useScale';
 import { t } from '../i18n';
 import { relativeDayShort } from '../utils/datetime';
 import { formatPaise } from '../utils/money';
 
-type Props = NativeStackScreenProps<CustomersStackParamList, 'Home'>;
+type Props = CustomersScreenProps<'Home'>;
 
 const SEARCH_DEBOUNCE_MS = 300;
 const SKELETON_ROWS = 6;
@@ -74,9 +80,29 @@ export function HomeScreen({ navigation }: Props) {
   const { customers, summary, status } = list;
 
   const pendingRequests = usePendingRequestCount(navigation);
+  const complaintsWaiting = useComplaintCounts(navigation);
+  const kyc = useKycStatus(fetchShopKyc, navigation);
+  const setup = useGettingStarted(
+    { kyc, pendingRequests, totalCustomers: summary ? summary.totalCustomers : null },
+    navigation,
+  );
+  const welcome = useShopWelcome(summary ? summary.totalCustomers : null);
 
   const isFiltered = search.length > 0 || filter !== 'all';
   const openLedger = (customerId: string) => navigation.navigate('Ledger', { customerId });
+  const showQr = () => navigation.navigate('ShopQr');
+
+  function openStep(key: SetupStepKey) {
+    if (key === 'qr') showQr();
+    else if (key === 'accept') {
+      if (pendingRequests > 0) navigation.navigate('KhataRequests');
+      else showQr();
+    } else if (key === 'entry') {
+      if (customers[0]) openLedger(customers[0].id);
+      else showQr();
+    } else if (key === 'kyc') navigation.navigate('Kyc');
+    else navigation.navigate('BankAccount');
+  }
 
   function renderCustomer({ item, index }: { item: CustomerSummary; index: number }) {
     const isLast = index === customers.length - 1;
@@ -122,15 +148,46 @@ export function HomeScreen({ navigation }: Props) {
 
   const header = (
     <View>
-      <FadeIn distance={12} style={styles.bar}>
-        <Avatar name={shopName} tone="solid" />
-        <View style={styles.barCopy}>
-          <Text accessibilityRole="header" numberOfLines={1} style={styles.shopName}>
-            {shopName}
-          </Text>
-          <Text style={styles.eyebrow}>{t('home.eyebrow')}</Text>
-        </View>
+      {/* The shop's name and avatar open its QR code, like PhonePe's avatar. */}
+      <FadeIn distance={12}>
+        <ScalePressable
+          accessibilityHint={t('home.openQr')}
+          accessibilityRole="button"
+          onPress={showQr}
+          scaleTo={0.98}
+          style={({ pressed }) => [styles.bar, pressed && styles.pressed]}
+        >
+          <View>
+            <Avatar name={shopName} tone="solid" />
+            <View style={styles.qrBadge}>
+              <QrCodeIcon color={palette.onGold} size={s(11)} />
+            </View>
+          </View>
+          <View style={styles.barCopy}>
+            <Text accessibilityRole="header" numberOfLines={1} style={styles.shopName}>
+              {shopName}
+            </Text>
+            <Text style={styles.eyebrow}>{t('home.eyebrow')}</Text>
+          </View>
+        </ScalePressable>
       </FadeIn>
+
+      <FadeIn delay={motion.stagger} from="scale">
+        {summary ? (
+          <PopOnChange value={summary.totalDue}>
+            <AmountCard amount={formatPaise(summary.totalDue)} label={t('home.totalDue')} tone="due">
+              <View style={styles.pill}>
+                <Text style={styles.pillText}>{dueSummary(summary.customersWithDue, summary.totalCustomers)}</Text>
+              </View>
+            </AmountCard>
+          </PopOnChange>
+        ) : (
+          <AmountCardSkeleton label={t('home.totalDue')} loadingLabel={t('home.loading')} />
+        )}
+      </FadeIn>
+
+      {/* The Get started list has KYC as a step, so the banner shows only without it. */}
+      {setup.steps ? null : <KycBanner kyc={kyc} onPress={() => navigation.navigate('Kyc')} />}
 
       {pendingRequests > 0 ? (
         <FadeIn distance={12}>
@@ -149,30 +206,25 @@ export function HomeScreen({ navigation }: Props) {
         </FadeIn>
       ) : null}
 
-      <FadeIn delay={motion.stagger} from="scale">
-      <View accessible style={styles.hero}>
-        <Text style={styles.heroLabel}>{t('home.totalDue')}</Text>
-        {summary ? (
-          <>
-            <PopOnChange style={styles.heroAmountWrap} value={summary.totalDue}>
-              <Text adjustsFontSizeToFit numberOfLines={1} style={styles.heroAmount}>
-                {formatPaise(summary.totalDue)}
-              </Text>
-            </PopOnChange>
-            <View style={styles.pill}>
-              <Text style={styles.pillText}>
-                {dueSummary(summary.customersWithDue, summary.totalCustomers)}
-              </Text>
-            </View>
-          </>
-        ) : (
-          <>
-            <View style={[styles.skeletonBar, styles.skeletonOnAccent, styles.skeletonAmount]} />
-            <View style={[styles.skeletonBar, styles.skeletonOnAccent, styles.skeletonLine]} />
-          </>
-        )}
-      </View>
-      </FadeIn>
+      {/* Customers' complaints waiting for an answer (shops get no push, so it shows here). */}
+      {complaintsWaiting > 0 ? (
+        <FadeIn distance={12}>
+        <ScalePressable
+          accessibilityRole="button"
+          onPress={() => navigation.navigate('ShopComplaints')}
+          scaleTo={0.98}
+          style={({ pressed }) => [styles.complaintsBanner, pressed && styles.pressed]}
+        >
+          <View style={styles.complaintsIcon}>
+            <MessageIcon color={palette.onGold} size={s(18)} />
+          </View>
+          <Text style={styles.complaintsText}>{t('complaint.homeBanner', { count: complaintsWaiting })}</Text>
+          <ChevronRightIcon color={palette.onGold} size={s(18)} />
+        </ScalePressable>
+        </FadeIn>
+      ) : null}
+
+      {setup.steps ? <GettingStartedCard onHide={setup.hide} onStep={openStep} steps={setup.steps} /> : null}
 
       <FadeIn delay={motion.stagger * 2} distance={12}>
       <View style={styles.search}>
@@ -201,14 +253,11 @@ export function HomeScreen({ navigation }: Props) {
               accessibilityLabel={t(option.a11yKey)}
               accessibilityRole="tab"
               accessibilityState={{ selected: isActive }}
+              hitSlop={4}
               onPress={() => setFilter(option.value)}
               style={({ pressed }) => [styles.chip, isActive && styles.chipActive, pressed && styles.pressed]}
             >
-              <Text
-                adjustsFontSizeToFit
-                numberOfLines={1}
-                style={[styles.chipLabel, isActive && styles.chipLabelActive]}
-              >
+              <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>
                 {t(option.labelKey)}
               </Text>
             </Pressable>
@@ -222,18 +271,9 @@ export function HomeScreen({ navigation }: Props) {
   let emptyState;
   if (status === 'loading') {
     emptyState = (
-      <View accessibilityLabel={t('home.loading')} style={styles.skeletonList}>
-        {Array.from({ length: SKELETON_ROWS }).map((_, index) => (
-          <View key={index} style={[styles.row, styles.rowDivider]}>
-            <View style={[styles.skeletonCircle]} />
-            <View style={styles.rowCopy}>
-              <View style={[styles.skeletonBar, styles.skeletonName]} />
-              <View style={[styles.skeletonBar, styles.skeletonDate]} />
-            </View>
-            <View style={[styles.skeletonBar, styles.skeletonAmountSmall]} />
-          </View>
-        ))}
-      </View>
+      <Skeleton label={t('home.loading')}>
+        <BoneRows count={SKELETON_ROWS} />
+      </Skeleton>
     );
   } else if (status === 'error') {
     emptyState = (
@@ -253,12 +293,19 @@ export function HomeScreen({ navigation }: Props) {
       <View style={styles.state}>
         <Text style={styles.stateTitle}>{t('home.emptyTitle')}</Text>
         <Text style={styles.stateText}>{t('home.emptyText')}</Text>
+        {/* A new shop's one labelled way to its QR code (later: the shop's name at the top, or Profile). */}
+        <PrimaryButton
+          icon={<QrCodeIcon color={palette.onAccent} size={s(20)} />}
+          label={t('home.showQr')}
+          onPress={showQr}
+          style={styles.stateButton}
+        />
       </View>
     );
   }
 
   const footer = list.isLoadingMore ? (
-    <ActivityIndicator accessibilityLabel={t('home.loadingMore')} color={palette.accent} style={styles.footer} />
+    <SkeletonListFooter label={t('home.loadingMore')} />
   ) : list.loadMoreError ? (
     <Pressable accessibilityRole="button" onPress={list.loadMore} style={styles.footer}>
       <Text style={styles.footerError}>{t('home.loadMoreFailed')}</Text>
@@ -289,6 +336,7 @@ export function HomeScreen({ navigation }: Props) {
         showsVerticalScrollIndicator={false}
       />
 
+      <ShopWelcome onDone={welcome.done} visible={welcome.show} />
     </SafeAreaView>
   );
 }
@@ -316,6 +364,19 @@ function createStyles(s: Scale) {
     barCopy: {
       flex: 1,
     },
+    qrBadge: {
+      alignItems: 'center',
+      backgroundColor: palette.gold,
+      borderColor: palette.background,
+      borderRadius: s(10),
+      borderWidth: 2,
+      bottom: -s(3),
+      height: s(20),
+      justifyContent: 'center',
+      position: 'absolute',
+      right: -s(3),
+      width: s(20),
+    },
     shopName: {
       color: palette.text,
       ...fonts.bold,
@@ -325,7 +386,7 @@ function createStyles(s: Scale) {
     eyebrow: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     // Design .cash: green tint card with a green border.
     requestsBanner: {
@@ -338,6 +399,34 @@ function createStyles(s: Scale) {
       gap: s(12),
       marginBottom: s(12),
       padding: s(13),
+    },
+    // Gold: something to answer, compact.
+    complaintsBanner: {
+      alignItems: 'center',
+      backgroundColor: palette.goldSoft,
+      borderColor: palette.gold,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      flexDirection: 'row',
+      gap: s(10),
+      marginBottom: s(12),
+      paddingHorizontal: s(13),
+      paddingVertical: s(10),
+    },
+    complaintsIcon: {
+      alignItems: 'center',
+      backgroundColor: palette.gold,
+      borderRadius: s(15),
+      height: s(30),
+      justifyContent: 'center',
+      width: s(30),
+    },
+    complaintsText: {
+      color: palette.onGold,
+      flex: 1,
+      ...fonts.bold,
+      fontSize: s.font(14),
+      lineHeight: s.line(20),
     },
     requestsIcon: {
       alignItems: 'center',
@@ -354,40 +443,17 @@ function createStyles(s: Scale) {
       fontSize: s.font(15),
       lineHeight: s.line(21),
     },
-    hero: {
-      alignItems: 'flex-start',
-      backgroundColor: palette.accent,
-      borderRadius: radius.hero,
-      marginBottom: s(12),
-      padding: s(18),
-    },
-    heroLabel: {
-      color: palette.onAccent,
-      ...fonts.medium,
-      fontSize: s.font(14),
-      opacity: 0.85,
-    },
-    heroAmountWrap: {
-      alignSelf: 'stretch',
-    },
-    heroAmount: {
-      alignSelf: 'stretch',
-      color: palette.onAccent,
-      ...fonts.extraBold,
-      fontSize: s.font(38),
-      marginBottom: s(8),
-      marginTop: s(2),
-    },
     pill: {
-      backgroundColor: 'rgba(255,255,255,0.16)',
+      alignSelf: 'flex-start',
+      backgroundColor: palette.surface,
       borderRadius: radius.pill,
       paddingHorizontal: s(10),
       paddingVertical: s(5),
     },
     pillText: {
-      color: palette.onAccent,
+      color: palette.text,
       ...fonts.medium,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     search: {
       alignItems: 'center',
@@ -411,6 +477,7 @@ function createStyles(s: Scale) {
     },
     chips: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: s(8),
       marginBottom: s(6),
     },
@@ -421,6 +488,7 @@ function createStyles(s: Scale) {
       borderRadius: radius.pill,
       borderWidth: 1,
       justifyContent: 'center',
+      minHeight: s(38),
       paddingHorizontal: s(14),
       paddingVertical: s(7),
     },
@@ -462,12 +530,12 @@ function createStyles(s: Scale) {
     rowDate: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     rowMeta: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     rowAmountColumn: {
       alignItems: 'flex-end',
@@ -485,43 +553,6 @@ function createStyles(s: Scale) {
       color: palette.teal,
       ...fonts.bold,
       fontSize: s.font(15),
-    },
-    skeletonList: {
-      opacity: 0.9,
-    },
-    skeletonBar: {
-      backgroundColor: palette.track,
-      borderRadius: 6,
-      height: s(12),
-    },
-    skeletonOnAccent: {
-      backgroundColor: 'rgba(255,255,255,0.25)',
-    },
-    skeletonAmount: {
-      height: s(38),
-      marginBottom: s(8),
-      marginTop: s(2),
-      width: '55%',
-    },
-    skeletonLine: {
-      height: s(22),
-      width: '45%',
-    },
-    skeletonCircle: {
-      backgroundColor: palette.track,
-      borderRadius: s(20),
-      height: s(40),
-      width: s(40),
-    },
-    skeletonName: {
-      width: '60%',
-    },
-    skeletonDate: {
-      height: s(10),
-      width: '30%',
-    },
-    skeletonAmountSmall: {
-      width: s(56),
     },
     state: {
       alignItems: 'center',

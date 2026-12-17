@@ -6,8 +6,8 @@ import {
 import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { AppIntro } from './animations/AppIntro';
 import { SuccessProvider } from './animations/Success';
+import { PopupProvider } from './components/Popup';
 import { AuthProvider } from './auth';
 import { ToastProvider } from './components/Toast';
 import { CustomerSessionProvider } from './customer/CustomerSession';
@@ -33,12 +33,13 @@ function App() {
         <SafeAreaProvider>
           <ToastProvider>
             <SuccessProvider>
-              {/* Every screen uses the light background, so status bar icons stay dark. */}
-              <StatusBar barStyle="dark-content" />
-              <NavigationContainer theme={navigationTheme}>
-                <RootNavigator />
-              </NavigationContainer>
-              <AppIntro />
+              <PopupProvider>
+                {/* Every screen uses the light background, so status bar icons stay dark. */}
+                <StatusBar barStyle="dark-content" />
+                <NavigationContainer theme={navigationTheme}>
+                  <RootNavigator />
+                </NavigationContainer>
+              </PopupProvider>
             </SuccessProvider>
           </ToastProvider>
         </SafeAreaProvider>

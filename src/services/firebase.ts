@@ -73,6 +73,8 @@ export function firebaseErrorCode(error: unknown): string | null {
 export type KhataPush = {
   /** '' for Kaapy credit pushes (monthly interest, a cash-out), which aren't about one khata. */
   khataId: string;
+  /** Complaint pushes (the shop or Kaapy replied, or changed its status): CP-XXXX-XXXX. */
+  complaintRef?: string;
   shopId: string;
   notificationId: string;
   title: string | null;
@@ -82,9 +84,22 @@ export type KhataPush = {
 function toKhataPush(message: RemoteMessage | null): KhataPush | null {
   const data = message?.data;
   // ledger_entry: a shop added an entry; khata_opened: a shop accepted a khata request;
-  // credit_interest: the monthly 2%; kaapy_debt: a shop cashed out and the customer owes Kaapy.
+  // credit_interest: the monthly 2%; kaapy_debt: a shop cashed out and the customer owes Kaapy;
+  // credit_reminder: a shop asks the customer to turn on Kaapy credit;
+  // complaint: the shop or Kaapy answered one of the customer's complaints.
   if (!data) return null;
-  const isCredit = data.kind === 'credit_interest' || data.kind === 'kaapy_debt';
+  if (data.kind === 'complaint') {
+    if (typeof data.complaintRef !== 'string' || !data.complaintRef) return null;
+    return {
+      body: message?.notification?.body ?? null,
+      complaintRef: data.complaintRef,
+      khataId: '',
+      notificationId: '',
+      shopId: '',
+      title: message?.notification?.title ?? null,
+    };
+  }
+  const isCredit = data.kind === 'credit_interest' || data.kind === 'kaapy_debt' || data.kind === 'credit_reminder';
   const isKhata = (data.kind === 'ledger_entry' || data.kind === 'khata_opened') && typeof data.khataId === 'string';
   if (!isCredit && !isKhata) return null;
   return {

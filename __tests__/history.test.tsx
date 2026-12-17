@@ -31,9 +31,9 @@ const MORNING = '2026-12-01T05:00:00.000Z';
 
 const shopPage: ShopHistory = {
   items: [
-    { amount: 120000, at: NOON, customerId: 'c1', customerName: 'Ramesh Kumar', id: 'e1', note: 'Ration', source: 'entry', type: 'gave' },
-    { amount: 30000, at: NOON, customerId: 'c2', customerName: 'Sunita Devi', id: 'e2', note: null, source: 'entry', type: 'got' },
-    { amount: 3200, at: NOON, customerId: 'c3', customerName: 'Meena Kumari', id: 'e3', note: null, source: 'entry', type: 'interest' },
+    { amount: 120000, at: NOON, customerId: 'c1', customerName: 'Ramesh Kumar', id: 'e1', note: 'Ration', ref: 'KP-AB12-CD34', source: 'entry', type: 'gave' },
+    { amount: 30000, at: NOON, customerId: 'c2', customerName: 'Sunita Devi', id: 'e2', note: null, ref: null, source: 'entry', type: 'got' },
+    { amount: 3200, at: NOON, customerId: 'c3', customerName: 'Meena Kumari', id: 'e3', note: null, ref: 'KP-EF56-GH78', source: 'entry', type: 'interest' },
     {
       accountNumberLast4: '1234',
       amount: 50000,
@@ -41,6 +41,7 @@ const shopPage: ShopHistory = {
       bankName: 'HDFC Bank',
       id: 'w1',
       netAmount: 49500,
+      ref: 'WD-JK90-LM12',
       source: 'withdrawal',
       status: 'pending',
     },
@@ -51,6 +52,7 @@ const shopPage: ShopHistory = {
       customerName: 'Amit Store',
       id: 'co1',
       netAmount: 440000,
+      ref: null,
       source: 'cash_out',
       status: 'paid',
     },
@@ -61,12 +63,13 @@ const shopPage: ShopHistory = {
 
 const customerPage: CustomerHistory = {
   items: [
-    { amount: 30000, at: NOON, id: 'e1', note: 'Vegetables', shopId: 's1', shopName: 'Sharma General Store', source: 'entry', type: 'gave' },
+    { amount: 30000, at: NOON, id: 'e1', note: 'Vegetables', ref: null, shopId: 's1', shopName: 'Sharma General Store', source: 'entry', type: 'gave' },
     {
       allocation: { kaapyDebt: 5000, shops: [{ amount: 10000, shopName: 'Sharma Store' }], wallet: 20000 },
       amount: 35000,
       at: MORNING,
       id: 'p1',
+      ref: 'KP-PY34-NP56',
       source: 'payment',
     },
   ],
@@ -116,14 +119,22 @@ describe('shop history', () => {
     expect(text).toContain('₹9,000');
     expect(text).toContain('₹2,500');
     expect(text).toContain('1 Dec 2026');
-    expect(text).toContain('Ramesh Kumar · You gave');
-    expect(text).toContain('Ration · 12:00 PM');
-    expect(text).toContain('Sunita Devi · You got');
-    expect(text).toContain('Meena Kumari · Interest (2% this month)');
-    expect(text).toContain('Withdrawal to HDFC Bank •••• 1234');
-    expect(text).toContain('Pending · You get ₹495 · 10:30 AM');
-    expect(text).toContain('Cash out · Amit Store');
-    expect(text).toContain('Paid · You get ₹4,400 · 10:30 AM');
+    // The totals are all-time, and say so.
+    expect(text).toContain('All time');
+    // Line 1 the name, line 2 what happened (never cut short) then the time and note.
+    expect(text).toContain('Ramesh Kumar\nYou gave\n· 12:00 PM · Ration');
+    expect(text).toContain('Sunita Devi\nYou got\n· 12:00 PM');
+    expect(text).toContain('Meena Kumari\nInterest (2% this month)');
+    expect(text).toContain('Withdrawal to HDFC Bank •••• 1234\nPending\n· You get ₹495 · 10:30 AM');
+    expect(text).toContain('Kaapy paid · Amit Store\nPaid\n· You get ₹4,400 · 10:30 AM');
+    // The entry type (after the filter chip of the same name) has no line limit, and the entry's colour.
+    const kindNode = (kind: string) =>
+      screen.root.findAll((node) => String(node.type) === 'Text' && node.props.children === kind).pop()!;
+    const colorOf = (node: ReturnType<typeof kindNode>) =>
+      [node.props.style].flat(Infinity).reduce((color, style) => style?.color ?? color, undefined);
+    expect(kindNode('You gave').props.numberOfLines).toBeUndefined();
+    expect(colorOf(kindNode('You gave'))).toBe(palette.due);
+    expect(colorOf(kindNode('You got'))).toBe(palette.teal);
     expect(amountColor(screen, '₹1,200')).toBe(palette.due);
     expect(amountColor(screen, '₹300')).toBe(palette.teal);
     expect(amountColor(screen, '₹32')).toBe(palette.due);
@@ -136,24 +147,24 @@ describe('shop history', () => {
       items: shopPage.items.filter((item) => item.source !== 'entry'),
     });
     const { screen } = await renderShop();
-    await screen.pressButton('Payouts');
+    await screen.pressButton('Withdrawals');
     expect(shopFetch).toHaveBeenLastCalledWith({ cursor: null, filter: 'payouts' });
-    expect(screen.text()).not.toContain('Ramesh Kumar · You gave');
-    expect(screen.text()).toContain('Cash out · Amit Store');
+    expect(screen.text()).not.toContain('Ramesh Kumar');
+    expect(screen.text()).toContain('Kaapy paid · Amit Store');
   });
 
   test('loads more with nextCursor at the end of the list', async () => {
     shopFetch.mockResolvedValueOnce({ ...shopPage, items: shopPage.items.slice(0, 1), nextCursor: 'next-1' });
     shopFetch.mockResolvedValueOnce({ ...shopPage, items: shopPage.items.slice(1, 2), nextCursor: null });
     const { screen } = await renderShop();
-    expect(screen.text()).not.toContain('Sunita Devi · You got');
+    expect(screen.text()).not.toContain('Sunita Devi');
     const [list] = screen.root.findAll((node) => typeof node.props.onEndReached === 'function');
     await ReactTestRenderer.act(async () => {
       list.props.onEndReached();
     });
     expect(shopFetch).toHaveBeenLastCalledWith({ cursor: 'next-1', filter: 'all' });
-    expect(screen.text()).toContain('Ramesh Kumar · You gave');
-    expect(screen.text()).toContain('Sunita Devi · You got');
+    expect(screen.text()).toContain('Ramesh Kumar');
+    expect(screen.text()).toContain('Sunita Devi');
     // No more pages: reaching the end again fetches nothing.
     const [again] = screen.root.findAll((node) => typeof node.props.onEndReached === 'function');
     await ReactTestRenderer.act(async () => {
@@ -166,8 +177,8 @@ describe('shop history', () => {
     shopFetch.mockResolvedValue({ items: [], nextCursor: null, totals: { gave: 0, got: 0 } });
     const { screen } = await renderShop();
     expect(screen.text()).toContain('Nothing here yet.');
-    await screen.pressButton('Payouts');
-    expect(screen.text()).toContain('No withdrawals or cash-outs yet.');
+    await screen.pressButton('Withdrawals');
+    expect(screen.text()).toContain('No withdrawals or Kaapy payments yet.');
   });
 
   test('an error, then Try again', async () => {
@@ -176,16 +187,29 @@ describe('shop history', () => {
     expect(screen.text()).toContain('Try again');
     expect(screen.text()).not.toContain('Ramesh Kumar');
     await screen.pressButton('Try again');
-    expect(screen.text()).toContain('Ramesh Kumar · You gave');
+    expect(screen.text()).toContain('Ramesh Kumar');
     expect(shopFetch).toHaveBeenCalledTimes(2);
   });
 
-  test("tapping an entry opens that customer's ledger; payouts are not tappable", async () => {
+  test('tapping a row with a transaction ID opens its details', async () => {
     shopFetch.mockResolvedValue(shopPage);
     const { navigation, screen } = await renderShop();
-    expect(rowLabelled(screen, 'Withdrawal to').props.onPress).toBeUndefined();
     await ReactTestRenderer.act(async () => {
-      rowLabelled(screen, 'Sunita Devi · You got').props.onPress();
+      rowLabelled(screen, 'Ramesh Kumar. You gave').props.onPress();
+    });
+    expect(navigation.navigate).toHaveBeenLastCalledWith('TransactionDetails', { ref: 'KP-AB12-CD34' });
+    await ReactTestRenderer.act(async () => {
+      rowLabelled(screen, 'Withdrawal to').props.onPress();
+    });
+    expect(navigation.navigate).toHaveBeenLastCalledWith('TransactionDetails', { ref: 'WD-JK90-LM12' });
+  });
+
+  test("without a transaction ID an entry opens that customer's ledger; a payout is not tappable", async () => {
+    shopFetch.mockResolvedValue(shopPage);
+    const { navigation, screen } = await renderShop();
+    expect(rowLabelled(screen, 'Kaapy paid · Amit Store').props.onPress).toBeUndefined();
+    await ReactTestRenderer.act(async () => {
+      rowLabelled(screen, 'Sunita Devi. You got').props.onPress();
     });
     expect(navigation.navigate).toHaveBeenCalledWith('Customers', {
       initial: false,
@@ -210,8 +234,7 @@ describe('customer history', () => {
     customerFetch.mockResolvedValue(customerPage);
     const { screen } = await renderCustomer();
     const text = screen.text();
-    expect(text).toContain('Sharma General Store · You took');
-    expect(text).toContain('Vegetables · 12:00 PM');
+    expect(text).toContain('Sharma General Store\nYou took\n· 12:00 PM · Vegetables');
     expect(text).toContain('You paid online');
     expect(text).toContain('Kaapy ₹50 · Sharma Store ₹100 · Wallet ₹200');
     expect(amountColor(screen, '₹300')).toBe(palette.due);
@@ -226,7 +249,7 @@ describe('customer history', () => {
     expect(screen.text()).toContain('No interest yet.');
   });
 
-  test('tapping an entry opens that khata', async () => {
+  test('tapping an entry without a transaction ID opens that khata; a payment with one opens its details', async () => {
     customerFetch.mockResolvedValue(customerPage);
     fetchKhatas.mockResolvedValue({
       credit: { available: 0, limit: 10000, status: 'on', used: 0 },
@@ -238,10 +261,15 @@ describe('customer history', () => {
       totalDue: 30000,
     });
     const { navigation, screen } = await renderCustomer();
-    expect(rowLabelled(screen, 'You paid online').props.onPress).toBeUndefined();
+    // No transaction ID: the khata, as before.
     await ReactTestRenderer.act(async () => {
-      await rowLabelled(screen, 'Sharma General Store · You took').props.onPress();
+      await rowLabelled(screen, 'Sharma General Store. You took').props.onPress();
     });
     expect(navigation.navigate).toHaveBeenCalledWith('CustomerKhata', { khataId: 'k1' });
+    // With one: its details.
+    await ReactTestRenderer.act(async () => {
+      rowLabelled(screen, 'You paid online').props.onPress();
+    });
+    expect(navigation.navigate).toHaveBeenLastCalledWith('TransactionDetails', { ref: 'KP-PY34-NP56' });
   });
 });

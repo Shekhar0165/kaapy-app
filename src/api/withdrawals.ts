@@ -23,6 +23,8 @@ export type IfscDetails = { ifsc: string; bank: string; branch: string; city: st
 
 export type Withdrawal = {
   id: string;
+  /** Short transaction ID (WD-XXXX-XXXX); null on old records. */
+  ref: string | null;
   /** Taken from the Kaapy balance (paise). */
   amount: number;
   /** Kaapy's 1% interest share the shop held, kept back (paise). */

@@ -6,6 +6,7 @@ import * as requestsApi from '../src/api/khataRequests';
 import type { ShopKhataRequest } from '../src/api/khataRequests';
 import * as shopApi from '../src/api/shop';
 import { KhataRequestsScreen } from '../src/screens/KhataRequestsScreen';
+import * as kycApi from '../src/api/kyc';
 import { ShopQrScreen } from '../src/screens/ShopQrScreen';
 import { apiError, makeNavigation, render } from '../test-utils/render';
 
@@ -61,16 +62,36 @@ beforeEach(() => {
 
 describe('Shop QR code', () => {
   test("shows the shop's QR code with its name", async () => {
-    const screen = await render(<ShopQrScreen navigation={makeNavigation()} route={{} as any} />);
+    const screen = await render(<ShopQrScreen navigation={makeNavigation()} />);
     const text = screen.text();
-    expect(text).toContain('Your shop QR code');
+    expect(text).toContain('My shop QR');
     expect(text).toContain('Sharma General Store');
     expect(text).toContain('kaapy://shop/Ab3dEf5hIj7lMn9p');
   });
 
+  test('the card shows how customers join, and KYC verified when it is done', async () => {
+    jest.spyOn(kycApi, 'fetchShopKyc').mockResolvedValueOnce({
+      aadhaarLast4: '1234',
+      available: true,
+      decidedAt: null,
+      nameOnCard: null,
+      rejectCode: null,
+      rejectReason: null,
+      required: true,
+      status: 'verified',
+      submittedAt: null,
+    });
+    const screen = await render(<ShopQrScreen navigation={makeNavigation()} />);
+    const text = screen.text();
+    expect(text).toContain('KYC verified');
+    expect(text).toContain('Scan with the Kaapy app to open your khata');
+    expect(text).toContain('How customers join');
+    expect(text).toContain('Their request shows on your Customers tab.');
+  });
+
   test('a failed load offers Try again', async () => {
     api.fetchShopQr.mockRejectedValueOnce(apiError(500, {}));
-    const screen = await render(<ShopQrScreen navigation={makeNavigation()} route={{} as any} />);
+    const screen = await render(<ShopQrScreen navigation={makeNavigation()} />);
     expect(screen.text()).toContain('Something went wrong on our side');
     await screen.pressButton('Try again');
     expect(screen.text()).toContain('kaapy://shop/Ab3dEf5hIj7lMn9p');

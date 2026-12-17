@@ -1,25 +1,27 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { friendlyErrorMessage } from '../../api/errors';
+import { AmountCard } from '../../components/AmountCard';
 import { BackButton } from '../../components/BackButton';
 import { ArrowDownLeftIcon, ArrowUpRightIcon } from '../../components/icons';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { SectionLabel } from '../../components/SectionLabel';
+import { Bone, BoneRows, Skeleton, SkeletonListFooter } from '../../components/Skeleton';
 import { fetchKhataEntries, type Khata, type KhataEntry } from '../../customer/api';
 import { useCustomerSession } from '../../customer/CustomerSession';
 import type { RootStackParamList } from '../../navigation';
-import { entryColors, fonts, palette, radius, raisesBalance } from '../../theme/theme';
+import { entryColors, fonts, palette, raisesBalance } from '../../theme/theme';
 import { useScale, type Scale } from '../../theme/useScale';
 import { formatIstTime, istDayKey, istDayLabel } from '../../utils/datetime';
 import { formatPaise } from '../../utils/money';
 import { customerEntryTitle } from '../../utils/entryText';
 import { PopOnChange } from '../../animations/PopOnChange';
-import { FadeIn, motion } from '../../animations/motion';
+import { FadeIn, motion, ScalePressable } from '../../animations/motion';
 import { t } from '../../i18n';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CustomerKhata'>;
@@ -52,6 +54,8 @@ function balanceLabel(balance: number): string {
 /**
  * One shop's khata as the customer sees it: read-only. From the customer's
  * side, the shop's "You gave" is "You took" and "You got" is "You paid".
+ * When they owe something, a Pay bar at the bottom opens Pay (which pays Kaapy:
+ * it clears what they owe, oldest first, so it is not tied to this shop).
  */
 export function CustomerKhataScreen({ navigation, route }: Props) {
   const { s } = useScale();
@@ -121,7 +125,20 @@ export function CustomerKhataScreen({ navigation, route }: Props) {
               <PrimaryButton label={t('common.tryAgain')} onPress={load} />
             </View>
           ) : (
-            <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} style={styles.loading} />
+            <Skeleton label={t('common.loading')} style={styles.skeleton}>
+              {/* Shop name and place, the big centred balance, then entries. */}
+              <View style={styles.skeletonTitle}>
+                <Bone height={20} width="55%" />
+                <Bone height={10} width="40%" />
+              </View>
+              <View style={styles.skeletonBalance}>
+                <Bone width="45%" />
+                <Bone height={40} width="50%" />
+                <Bone height={18} round={9} width="25%" />
+              </View>
+              <Bone height={11} width="20%" />
+              <BoneRows count={5} />
+            </Skeleton>
           )}
         </View>
       </SafeAreaView>
@@ -134,40 +151,46 @@ export function CustomerKhataScreen({ navigation, route }: Props) {
       <Text numberOfLines={2} style={styles.subtitle}>
         {[khata.shopCity, t('customerKhata.savedAs', { name: khata.nameAtShop })].filter(Boolean).join(' · ')}
       </Text>
-      <FadeIn accessible delay={motion.stagger} from="scale" style={styles.big}>
-        <Text style={styles.balanceLabel}>{headline(khata)}</Text>
+      <FadeIn delay={motion.stagger} from="scale" style={styles.big}>
         <PopOnChange value={khata.balance}>
-          <Text
-            adjustsFontSizeToFit
-            numberOfLines={1}
-            style={[styles.balanceAmount, khata.balance <= 0 && styles.balanceSettled]}
-          >
-            {formatPaise(khata.balance)}
-          </Text>
+          <AmountCard
+            align="center"
+            amount={formatPaise(khata.balance)}
+            label={headline(khata)}
+            tone={khata.balance > 0 ? 'due' : 'good'}
+          />
         </PopOnChange>
-        <View style={styles.readOnlyPill}>
-          <Text style={styles.readOnly}>{t('customerKhata.readOnly')}</Text>
-        </View>
       </FadeIn>
       {error ? <Text style={styles.inlineError}>{error}</Text> : null}
       <SectionLabel>{t('ledger.entries')}</SectionLabel>
     </View>
   );
 
-  const footer = isLoadingMore ? (
-    <ActivityIndicator accessibilityLabel={t('ledger.loadingOlder')} color={palette.accent} style={styles.footer} />
-  ) : loadMoreFailed ? (
-    <Pressable accessibilityRole="button" onPress={loadMore} style={styles.footer}>
-      <Text style={styles.footerError}>{t('ledger.loadOlderFailed')}</Text>
-    </Pressable>
-  ) : undefined;
+  const footer = (
+    <View>
+      {isLoadingMore ? (
+        <SkeletonListFooter label={t('ledger.loadingOlder')} />
+      ) : loadMoreFailed ? (
+        <Pressable accessibilityRole="button" onPress={loadMore} style={styles.footer}>
+          <Text style={styles.footerError}>{t('ledger.loadOlderFailed')}</Text>
+        </Pressable>
+      ) : null}
+      {entries.length > 0 ? <Text style={styles.readOnly}>{t('customerKhata.readOnly')}</Text> : null}
+    </View>
+  );
+  const owes = khata.balance > 0;
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
+    <SafeAreaView edges={owes ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']} style={styles.safeArea}>
       <SectionList
         contentContainerStyle={styles.content}
         keyExtractor={(entry) => entry.id}
-        ListEmptyComponent={<Text style={styles.empty}>{t('customerKhata.empty')}</Text>}
+        ListEmptyComponent={
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>{t('customerKhata.empty')}</Text>
+            <Text style={styles.empty}>{t('customerKhata.emptyNext')}</Text>
+          </View>
+        }
         ListFooterComponent={footer}
         ListHeaderComponent={header}
         onEndReached={loadMore}
@@ -175,11 +198,19 @@ export function CustomerKhataScreen({ navigation, route }: Props) {
         refreshControl={
           <RefreshControl colors={[palette.accent]} onRefresh={refresh} refreshing={isRefreshing} tintColor={palette.accent} />
         }
-        renderItem={({ item, index }) => (
-          <FadeIn delay={Math.min(index, 8) * motion.stagger} distance={10}>
-            <EntryRow entry={item} s={s} styles={styles} />
-          </FadeIn>
-        )}
+        renderItem={({ item, index }) => {
+          const { ref } = item;
+          return (
+            <FadeIn delay={Math.min(index, 8) * motion.stagger} distance={10}>
+              <EntryRow
+                entry={item}
+                onOpen={ref ? () => navigation.navigate('TransactionDetails', { fromKhata: true, ref }) : undefined}
+                s={s}
+                styles={styles}
+              />
+            </FadeIn>
+          );
+        }}
         renderSectionHeader={({ section }) => (
           <Text accessibilityRole="header" style={styles.dayHeader}>
             {section.title}
@@ -189,16 +220,24 @@ export function CustomerKhataScreen({ navigation, route }: Props) {
         showsVerticalScrollIndicator={false}
         stickySectionHeadersEnabled={false}
       />
+      {owes ? (
+        <View style={styles.payBar}>
+          <PrimaryButton label={t('customerKhatas.pay')} onPress={() => navigation.navigate('CustomerPay')} />
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
 
 function EntryRow({
   entry,
+  onOpen,
   s,
   styles,
 }: {
   entry: KhataEntry;
+  /** Opens the entry's details (entries with a transaction ID). */
+  onOpen?: () => void;
   s: Scale;
   styles: ReturnType<typeof createStyles>;
 }) {
@@ -215,14 +254,11 @@ function EntryRow({
   const time = formatIstTime(entry.createdAt);
   const after = balanceLabel(entry.balanceAfter);
 
-  return (
-    <View
-      accessible
-      accessibilityLabel={[t('ledger.entryA11y', { amount: formatPaise(entry.amount), time, title }), note, after]
-        .filter(Boolean)
-        .join('. ')}
-      style={styles.entryRow}
-    >
+  const label = [t('ledger.entryA11y', { amount: formatPaise(entry.amount), time, title }), note, after]
+    .filter(Boolean)
+    .join('. ');
+  const content = (
+    <>
       <View style={styles.entryIcon}>
         <Arrow color={palette.accent} size={s(18)} strokeWidth={2.4} />
       </View>
@@ -238,6 +274,24 @@ function EntryRow({
         </Text>
         <Text style={styles.entryBalance}>{after}</Text>
       </View>
+    </>
+  );
+  if (onOpen) {
+    return (
+      <ScalePressable
+        accessibilityLabel={label}
+        accessibilityRole="button"
+        onPress={onOpen}
+        scaleTo={0.98}
+        style={({ pressed }) => [styles.entryRow, pressed && styles.entryPressed]}
+      >
+        {content}
+      </ScalePressable>
+    );
+  }
+  return (
+    <View accessible accessibilityLabel={label} style={styles.entryRow}>
+      {content}
     </View>
   );
 }
@@ -260,49 +314,40 @@ function createStyles(s: Scale) {
     subtitle: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
       marginTop: -s(6),
       paddingLeft: s(44),
     },
-    // The board's big centred amount.
     big: {
-      alignItems: 'center',
-      paddingBottom: s(14),
+      paddingBottom: s(2),
       paddingTop: s(6),
     },
-    balanceLabel: {
+    // A plain note under the entries.
+    readOnly: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(14),
+      fontSize: s.font(13),
+      lineHeight: s.line(19),
+      paddingTop: s(16),
       textAlign: 'center',
     },
-    balanceAmount: {
-      color: palette.due,
-      ...fonts.extraBold,
-      fontSize: s.font(40),
-    },
-    balanceSettled: {
-      color: palette.teal,
-    },
-    readOnlyPill: {
-      backgroundColor: palette.accentSoft,
-      borderRadius: radius.pill,
-      marginTop: s(6),
-      paddingHorizontal: s(10),
-      paddingVertical: s(3),
-    },
-    readOnly: {
-      color: palette.accent,
-      ...fonts.bold,
-      fontSize: s.font(11),
-      textAlign: 'center',
+    payBar: {
+      backgroundColor: palette.background,
+      borderTopColor: palette.border,
+      borderTopWidth: 1,
+      paddingBottom: s(12),
+      paddingHorizontal: s(20),
+      paddingTop: s(12),
     },
     dayHeader: {
       color: palette.muted,
       ...fonts.bold,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
       paddingBottom: s(2),
       paddingTop: s(14),
+    },
+    entryPressed: {
+      opacity: 0.75,
     },
     entryRow: {
       alignItems: 'center',
@@ -332,7 +377,7 @@ function createStyles(s: Scale) {
     entryMeta: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     entryAmountColumn: {
       alignItems: 'flex-end',
@@ -345,14 +390,23 @@ function createStyles(s: Scale) {
     entryBalance: {
       color: palette.muted,
       ...fonts.regular,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     empty: {
       color: palette.muted,
       ...fonts.regular,
       fontSize: s.font(14),
       lineHeight: s.line(21),
+      textAlign: 'center',
+    },
+    emptyState: {
+      gap: s(6),
       paddingVertical: s(24),
+    },
+    emptyTitle: {
+      color: palette.text,
+      ...fonts.semiBold,
+      fontSize: s.font(15),
       textAlign: 'center',
     },
     inlineError: {
@@ -361,8 +415,16 @@ function createStyles(s: Scale) {
       fontSize: s.font(14),
       marginBottom: s(12),
     },
-    loading: {
-      marginTop: s(32),
+    skeleton: {
+      gap: s(14),
+    },
+    skeletonTitle: {
+      gap: s(8),
+    },
+    skeletonBalance: {
+      alignItems: 'center',
+      gap: s(8),
+      paddingVertical: s(6),
     },
     errorState: {
       gap: s(12),

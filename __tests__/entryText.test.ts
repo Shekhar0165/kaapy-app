@@ -12,7 +12,7 @@ describe('entry titles', () => {
   });
 
   test('extra cash moved to the Kaapy wallet', () => {
-    expect(shopEntryTitle('to_wallet')).toBe('Moved to Kaapy wallet');
+    expect(shopEntryTitle('to_wallet')).toBe("Saved in customer's Kaapy wallet");
     expect(customerEntryTitle('to_wallet')).toBe('Added to your Kaapy wallet');
   });
 });

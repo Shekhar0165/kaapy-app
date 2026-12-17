@@ -46,6 +46,11 @@ import { ShopQrScreen } from '../screens/ShopQrScreen';
 import { HistoryScreen } from '../screens/HistoryScreen';
 import { BankAccountScreen } from '../screens/BankAccountScreen';
 import { WithdrawScreen } from '../screens/WithdrawScreen';
+import { ShopKycScreen } from '../screens/KycScreen';
+import { ShopTransactionDetailsScreen } from '../screens/TransactionDetailsScreen';
+import { ShopReportProblemScreen } from '../screens/ReportProblemScreen';
+import { ShopComplaintDetailsScreen } from '../screens/ComplaintDetailsScreen';
+import { ShopComplaintsScreen } from '../screens/ComplaintsScreen';
 import { isEnabledLanguage } from '../i18n/languages';
 import { applyLanguage, initLanguage, isLanguageChosen } from '../i18n/useLanguage';
 import { initTextSize } from '../theme/textSize';
@@ -75,6 +80,7 @@ function CustomersNavigator() {
       <CustomersStack.Screen name="KhataRequests" component={KhataRequestsScreen} />
       <CustomersStack.Screen name="Ledger" component={LedgerScreen} />
       <CustomersStack.Screen name="AddEntry" component={AddEntryScreen} />
+      <CustomersStack.Screen name="ShopQr" component={ShopQrScreen} />
     </CustomersStack.Navigator>
   );
 }
@@ -91,8 +97,6 @@ function ProfileNavigator() {
       />
       <ProfileStack.Screen name="Settings" component={SettingsScreen} />
       <ProfileStack.Screen name="ShopQr" component={ShopQrScreen} />
-      <ProfileStack.Screen name="BankAccount" component={BankAccountScreen} />
-      <ProfileStack.Screen name="Withdraw" component={WithdrawScreen} />
       <ProfileStack.Screen name="SettingsLanguage" component={LanguagePickerScreen} />
       <ProfileStack.Screen name="Licenses" component={LicensesScreen} />
     </ProfileStack.Navigator>
@@ -146,7 +150,17 @@ function SignedInNavigator() {
       {needsAddress ? (
         <Stack.Screen name="AddressSetup" component={AddressSetupScreen} />
       ) : (
-        <Stack.Screen name="MainTabs" component={MainTabs} />
+        <>
+          <Stack.Screen name="MainTabs" component={MainTabs} />
+          {/* Over whichever tab opened them; Back returns there. */}
+          <Stack.Screen name="Withdraw" component={WithdrawScreen} />
+          <Stack.Screen name="BankAccount" component={BankAccountScreen} />
+          <Stack.Screen name="Kyc" component={ShopKycScreen} />
+          <Stack.Screen name="TransactionDetails" component={ShopTransactionDetailsScreen} />
+          <Stack.Screen name="ReportProblem" component={ShopReportProblemScreen} />
+          <Stack.Screen name="ComplaintDetails" component={ShopComplaintDetailsScreen} />
+          <Stack.Screen name="ShopComplaints" component={ShopComplaintsScreen} />
+        </>
       )}
     </Stack.Navigator>
   );

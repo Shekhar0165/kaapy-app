@@ -345,7 +345,7 @@ function createStyles(s: Scale) {
     progressText: {
       color: palette.muted,
       ...fonts.semiBold,
-      fontSize: s.font(12),
+      fontSize: s.font(13),
     },
     // Design board "Location permission": a big centred symbol, then a centred 21px title.
     iconCircle: {
